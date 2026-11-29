@@ -14844,6 +14844,15 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
         left: '0px',
         zIndex: 1000 + depth
       });
+      // ★ 第 2 层及以后：**不再按本层内容重算 .qp-stack 高度**。
+      //   .qp-stack 是所有层共用的常驻单例（尺寸容器），而每一层是新建的 .qp-quote 叠在它里面。
+      //   若每开一层都让 syncQuoteStackHeight 按该层 scrollHeight 回写 stack：
+      //     · 第 1 层内容长 → 浮窗被撑高（用户看到的是"已展开的面板"）
+      //     · 打开第 2 层，其内容较短 → measure() 得到一个更小的值 → 面板当场坍缩
+      //   表现为「点开更深层的引用，之前的浮窗突然变矮」。用户已明确这是缺陷。
+      //   语义上尺寸属于**浮窗**而非某一层内容，所以叠层时沿用现值；
+      //   需要更大空间时用户仍可拖四边/四角（把手挂在 stack 上，始终可用）。
+      if (depth > 0) $quote.addClass('qp-quote-stacked');
       // 关联源引用元素：浮窗关闭时据此清除其“已打开”标记
       if (options && options.sourceEl) $quote[0].__xdexSourceEl = options.sourceEl;
       const $header = $('<div class="qp-header"></div>');
@@ -15015,6 +15024,16 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
         const target = measure();
         if (!target) return;
         const current = parseInt(stackEl.style.height, 10) || 0;
+        // ★ 叠层（第 2 层及以后）只许变大，不许变小。
+        //   尺寸属于浮窗，不该被某一层的内容量重定义；但更深层的引用可能带图/长文，
+        //   内容确实需要更多空间时应当撑开（用户预期），只是不能因内容短就把整窗压回去。
+        //   没有这一条时：第 1 层把面板撑高 → 打开第 2 层（内容更短）→ 面板当场坍缩。
+        const stacked = quoteEl.classList.contains('qp-quote-stacked');
+        if (stacked) {
+          if (!current || target <= current + 2) return;   // 不缩，只增
+          stackEl.style.height = target + 'px';
+          return;
+        }
         if (current && target < current - 2) {
           // 疑似缩水：需连续两次一致才写入（防图片解码中途的瞬时小值）
           if (shrinkCandidate !== target) { shrinkCandidate = target; return; }
