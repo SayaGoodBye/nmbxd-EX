@@ -23569,6 +23569,17 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
               }
             }
             document.body.appendChild(panel);
+            // ★ 滚轮遏制：颜文字面板是 position:fixed 直挂 body 的浮层，自身 overflow-y:auto。
+            // 面板滚到顶/底后，滚轮会穿透去滚后方网页（回复面板 .qp-quote 与引用浮窗都已修，
+            // 颜文字面板此前漏掉，是本函数唯一未覆盖的高频滚动浮层）。
+            // rootEl 必须是面板的**祖先**（这里用 body），不能传面板自身：
+            // installWheelScrollContainment 的祖先链循环以 `el !== rootEl` 为终止条件，
+            // 传面板自身会让 `el` 一走到面板就退出循环 → 面板自身的 overflow 从不被检查
+            // → 每次滚轮都吞掉，面板彻底无法滚动（比穿透更糟）。
+            // 选择器用 .kaomoji-panel：回收站面板 class 为 "kaomoji-panel kaomoji-trash-panel"，
+            // 同一选择器一并覆盖，无需在 ensureTrashPanel 里重复调用。
+            // 挂在常驻 body 上且幂等（__xdexWheelContained），事件委托只在滚轮时跑一次 closest。
+            try { installWheelScrollContainment(document.body, '.kaomoji-panel'); } catch (e) {}
             // kaomoji:hide = 关闭本面板的全局出口（回复浮窗 ESC/遮罩都会派发）。
             // hidePanel 幂等：未打开时重复调用无副作用；多个面板实例各自监听、各自关闭
             document.addEventListener('kaomoji:hide', () => { hidePanel(); });
