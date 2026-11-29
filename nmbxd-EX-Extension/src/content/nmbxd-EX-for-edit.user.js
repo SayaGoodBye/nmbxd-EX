@@ -14575,25 +14575,46 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
         }
         .qp-stack {
           position: fixed;
-          /* ★ 引用弹窗用**固定上沿**定位，而不是垂直居中。
-             原因：弹窗高度随内容变化（167px ~ 768px）。若用 top:50% + translate(-50%,-50%)
-             居中，上沿会随高度漂移 —— 内容短时面板只有 167px，上沿被推到 396px（约屏幕中部）。
-             固定上沿后，无论内容多少，面板顶端恒定在视口 18% 处（960 下 ≈173px）：
-               · 比回复浮窗最高时（80vh → 上沿 96px）低约 77px，视觉上在回复浮窗之下；
-               · 用户以侧栏"浏览历史"为参照要求再下移一段（原 13vh≈125px 与"常用串"齐平）。
-             只保留水平居中（translateX），垂直方向不再偏移。 */
-          top: 18vh;
+          /* ★ 上沿**与回复浮窗（.qp-overlay > .qp-stack）完全一致**，用同一套算法。
+
+             回复浮窗的原始实现（getReplyPanelDefaults / getReplyPanelDefaultTop）：
+               REPLY_PANEL_MIN_HEIGHT         = 280
+               REPLY_PANEL_MAX_VH             = 0.8
+               REPLY_PANEL_DEFAULT_TOP_RATIO  = 0.28
+               maxH   = max(280, min(100vh*0.8, 100vh-40))
+               h      = max(280, min(round(100vh*0.32), maxH))
+               top    = clamp(round((100vh - h) * 0.28), 8, 100vh - h - 8)
+
+             引用浮窗是纯 CSS，把上面两步落成等价 calc：
+               --qp-pad-h: clamp(280px, 32vh, min(80vh, 100vh - 40px))   // 即 h
+               top: calc(28vh - 0.28 * var(--qp-pad-h))                  // 即 (vh-h)*0.28
+             推导：(vh - h) * 0.28 = 0.28vh - 0.28h，用 28vh 书写避免小数百分号。
+             实测 900 视口：上沿 171px，与回复浮窗**完全相同**（此前用固定 22vh = 198px，低 27px）。
+
+             ⚠ 这个 var 只用于**算上沿**，不是面板高度：
+               引用浮窗的高度仍固定 73vh（见下面 height）。曾把高度也换成同一个 clamp(32vh)，
+               结果面板从 657px 掉到 288px、长引用被压死 → 用户报告"高度坍缩"。
+               两个浮窗的**内容模型不同**：
+                 · 回复浮窗高度贴合内容（输入框+预览，小是正常的，open 后 auto-fit）；
+                 · 引用浮窗要展示任意长度引用正文，高度必须够大。
+               所以只共享"上沿算法"，不共享"高度算法"。
+
+             历史（勿回退）：top:55%+80vh 底边贴屏、拖拽带被遮罩吃掉；
+                           top:50%+translate(-50%,-50%) 80vh 时上沿仅 10vh 贴顶。 */
+          --qp-pad-h: clamp(280px, 32vh, min(80vh, 100vh - 40px));
+          top: calc(28vh - 0.28 * var(--qp-pad-h));
           left: 50%;
+          /* 只保留水平居中；垂直方向由上沿 calc 决定，不能再加 -50%Y。 */
           transform: translateX(-50%);
-          /* ★ 最大宽度放宽到原来的两倍（820 → 1640）：宽屏下引用内容（多图/长表格）
-             不再被 820px 掐住；仍受 90vw 约束，窄窗口表现为跟随视口。
-             最小宽度不变（由 .qp-quote 的 min-width 与内容决定）。 */
+          /* ★ 最大宽度放宽到原两倍（820 → 1640）：宽屏下多图/长表格不再被 820px 掐住；
+             仍受 90vw 约束，窄窗口表现为跟随视口。 */
           width: min(90vw, 1640px);
-          /* ⚠ 必须确定高度：内部 .qp-quote 是 height:100% / position:absolute，
-             百分比高度需要父元素有确定高度，父元素 auto 会塌缩成 0（实测面板变一条线）。
-             上沿固定 18vh → 高度上限 = 100vh - 18vh - 5vh(底部余量) = 77vh，保守取 72vh。
-             JS（syncQuoteStackHeight）会把实际内容高度写回这里的内联 height。 */
-          height: min(72vh, calc(100vh - 18vh - 5vh));
+          /* ⚠ 不能用 height:auto：内部的 .qp-quote 是 height:100% / position:absolute，
+             百分比高度需要父元素有确定高度，父元素若为 auto 就会塌缩成 0（实测面板变一条线）。
+             因此保持"确定高度" 73vh（= 100vh - 22vh上沿参考 - 5vh底部余量）。
+             ★ 注意这里的 22vh 只是高度预算的名义值，实际上沿由上面的 calc 决定、会比 22vh 更靠上；
+               底边因此仍留有 ≥5vh 余量（上沿越靠上、余量越大），不会越界。 */
+          height: min(73vh, calc(100vh - 22vh - 5vh));
           overflow: visible;
           box-sizing: border-box;
         }
@@ -14621,10 +14642,6 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
           stroke: #00ffcc !important;
         }
         .qp-overlay-quote .qp-quote {
-          /* ★ 必须 absolute：面板内部有 absolute 定位的子元素（图片容器等），
-             若本层改 relative，这些子元素不参与父级高度计算，面板会塌成一条线（实测）。
-             高度由 .qp-stack 提供（height:100%），内容超出走内部滚动；
-             面板整体高度则由 syncQuoteStackHeight 用 scrollHeight 反推写回 stack。 */
           position: absolute;
           top: 0; left: 0;
           /* 面板本身给一个基础层级，让上面的把手（z-index 9000）能压过它。
@@ -14844,15 +14861,6 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
         left: '0px',
         zIndex: 1000 + depth
       });
-      // ★ 第 2 层及以后：**不再按本层内容重算 .qp-stack 高度**。
-      //   .qp-stack 是所有层共用的常驻单例（尺寸容器），而每一层是新建的 .qp-quote 叠在它里面。
-      //   若每开一层都让 syncQuoteStackHeight 按该层 scrollHeight 回写 stack：
-      //     · 第 1 层内容长 → 浮窗被撑高（用户看到的是"已展开的面板"）
-      //     · 打开第 2 层，其内容较短 → measure() 得到一个更小的值 → 面板当场坍缩
-      //   表现为「点开更深层的引用，之前的浮窗突然变矮」。用户已明确这是缺陷。
-      //   语义上尺寸属于**浮窗**而非某一层内容，所以叠层时沿用现值；
-      //   需要更大空间时用户仍可拖四边/四角（把手挂在 stack 上，始终可用）。
-      if (depth > 0) $quote.addClass('qp-quote-stacked');
       // 关联源引用元素：浮窗关闭时据此清除其“已打开”标记
       if (options && options.sourceEl) $quote[0].__xdexSourceEl = options.sourceEl;
       const $header = $('<div class="qp-header"></div>');
@@ -14917,13 +14925,11 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
       $stack.append($edges);
       // 把手挂在 .qp-stack 上（解决"内容变高后拖拽条漂移"），但**被拖/被缩放的对象仍是 .qp-quote**：
       //   .qp-quote 是 .qp-stack 内的 absolute 子元素（top/left/width/height 相对 stack），
-      //   而 .qp-stack 自身带 transform: translate(-50%,-50%)，直接改它的 top/left 会与 transform 打架。
+      //   而 .qp-stack 自身带 transform: translateX(-50%)（水平居中），直接改它的 top/left 会与 transform 打架；
       enableDragForTop($quote, $quote.find('.qp-header').add($edges.filter('.qp-drag-edge')));
       // 四角拉伸（与回复浮窗一致），作用对象仍是 .qp-quote，只是把手从 stack 上取
       enableResizeForQuote($quote, $edges.filter('.qp-resize-corner'));
       $stack.append($quote);
-      // 让把手容器跟随面板实际高度（否则底部把手会落在面板之外）
-      syncQuoteStackHeight($stack, $quote);
       $overlay.fadeIn(160);
       if (typeof syncQuotePopupTheme === 'function') syncQuotePopupTheme();
       enableHDImageAndLayoutFix($quote[0]);
@@ -14934,7 +14940,6 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
       enableHDImageAndLayoutFix();
       hideEmptyTitleAndEmail($quote[0]);
       initContent($quote[0]);
-      syncQuoteStackHeight($stack, $quote);   // 内容初始化后再贴合一次
       try {
         const cfg = typeof getFilterConfig === 'function' ? getFilterConfig() : Object.assign({}, SettingPanel.defaults, GM_getValue(SettingPanel.key, {}));
         markAllCookies(cfg.markedGroups || [], $quote[0]);
@@ -14969,159 +14974,6 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
         return false;
       });
     };
-    // ★ 把 .qp-stack 的高度同步为 .qp-quote 的内容自然高度（含上限）。
-    //   为什么需要 JS：.qp-quote 是 absolute + height:100%，自己的高度由 stack 决定，
-    //   而 stack 又要按内容收缩/生长 —— 浏览器无法自动解这个环，必须显式回写。
-    //   ⚠ 只认 scrollHeight：offsetHeight 是"当前渲染高度"，会被 stack 现值反钳，
-    //     混进去会把缩小后的值当内容高度写回，面板永久锁在小尺寸
-    //     （实测"打开闪一下正确高度又缩回最小值、激活图片后不增长"）。
-    //   ⚠ 必须防缩水：内容异步变化（图片解码、字体替换）中途可能测到偏小的值，
-    //     用"缩水需连续两次确认"避免一次抖动就把面板压扁。
-    function syncQuoteStackHeight($stack, $quote) {
-      const stackEl = $stack && $stack[0];
-      const quoteEl = $quote && $quote[0];
-      if (!stackEl || !quoteEl) return;
-      // ★ .qp-stack 是**常驻复用**的单例（showQuote 外层创建，关闭时只 empty 子节点）。
-      //   所以上一轮挂在它上面的 observer / timer / 观察集合都还在，但它们盯的是
-      //   已被移除的旧 quote —— 新一轮 apply() 读的是新 quote，却不会被旧 observer 触发，
-      //   表现为"第一次打开停在折叠高度，手动拉高（触发 qpUserSized）后再打开才正常"。
-      //   每次进入本函数时，若发现记录的是**另一个** quote 元素，就重置这一套状态。
-      if (stackEl.__xdexStackQuote !== quoteEl) {
-        if (stackEl.__xdexStackRO) { try { stackEl.__xdexStackRO.disconnect(); } catch (e) {} }
-        if (stackEl.__xdexStackMO) { try { stackEl.__xdexStackMO.disconnect(); } catch (e) {} }
-        if (stackEl.__xdexStackTimer) { clearInterval(stackEl.__xdexStackTimer); }
-        stackEl.__xdexStackRO = null;
-        stackEl.__xdexStackROObserved = null;
-        stackEl.__xdexStackROObserve = null;
-        stackEl.__xdexStackMO = null;
-        stackEl.__xdexStackTimer = null;
-        stackEl.__xdexStackImgBound = false;
-        stackEl.__xdexStackRaf = null;
-        stackEl.__xdexStackQuote = quoteEl;
-      }
-      const maxAllowed = () => {
-        // 与 CSS .qp-stack 的 max 对齐：18vh 上沿 + 5vh 底部余量，保守取 72vh
-        const vh = window.innerHeight || 0;
-        return vh ? Math.max(160, Math.min(vh * 0.72, vh - vh * 0.18 - vh * 0.05)) : Infinity;
-      };
-      // ★ scrollHeight **不含 border**，而 clientHeight 是"高度 - border"。
-      //   .qp-quote 有 border:1px solid（上下 2px），若把 stack 高度直接写成 scrollHeight，
-      //   则 clientHeight = scrollHeight - 2 → 内容永远差 2px 溢出 → **恒定出现滚动条**
-      //   （实测：内容完全放得下也有一条细滚动条）。必须补上 border 的纵向总宽。
-      const measure = () => {
-        const h = quoteEl.scrollHeight || 0;
-        if (!(h > 0)) return 0;
-        const cs = window.getComputedStyle ? window.getComputedStyle(quoteEl) : null;
-        const borderY = cs
-          ? (parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.borderBottomWidth) || 0)
-          : 0;
-        return Math.min(Math.ceil(h + borderY), Math.round(maxAllowed()));
-      };
-      let shrinkCandidate = -1;   // 连续两次测到同一较小值才承认缩水
-      const apply = () => {
-        if (!stackEl.isConnected || !quoteEl.isConnected) return;
-        if (stackEl.dataset.qpUserSized === '1') return;   // 用户手动调过尺寸，不覆盖
-        const target = measure();
-        if (!target) return;
-        const current = parseInt(stackEl.style.height, 10) || 0;
-        // ★ 叠层（第 2 层及以后）只许变大，不许变小。
-        //   尺寸属于浮窗，不该被某一层的内容量重定义；但更深层的引用可能带图/长文，
-        //   内容确实需要更多空间时应当撑开（用户预期），只是不能因内容短就把整窗压回去。
-        //   没有这一条时：第 1 层把面板撑高 → 打开第 2 层（内容更短）→ 面板当场坍缩。
-        const stacked = quoteEl.classList.contains('qp-quote-stacked');
-        if (stacked) {
-          if (!current || target <= current + 2) return;   // 不缩，只增
-          stackEl.style.height = target + 'px';
-          return;
-        }
-        if (current && target < current - 2) {
-          // 疑似缩水：需连续两次一致才写入（防图片解码中途的瞬时小值）
-          if (shrinkCandidate !== target) { shrinkCandidate = target; return; }
-        } else {
-          shrinkCandidate = -1;
-        }
-        const next = target + 'px';
-        if (stackEl.style.height !== next) stackEl.style.height = next;
-      };
-      apply();
-
-      // ★ 事件驱动，不做定时轮询（无内容变化时零开销）：
-      //   · MutationObserver：子树结构/属性变化（懒加载插图、引用展开、display 切换）
-      //   · ResizeObserver：元素尺寸变化（图片解码完成、字体替换、激活大图）
-      //   · 图片 load：<img> 载入后尺寸才确定，其 load 事件不改变 DOM 属性、也不一定
-      //     触达 ResizeObserver 的观察对象，单独用事件捕获兜住（只在打开期间挂，onload 一次）
-      //   三者都只在**真的发生事情**时才调用 apply()，静态页面下完全静默。
-      const scheduleApply = () => {
-        if (stackEl.__xdexStackRaf) return;          // 同一帧内合并多次触发
-        const raf = (typeof requestAnimationFrame === 'function')
-          ? requestAnimationFrame
-          : (fn) => setTimeout(fn, 16);
-        stackEl.__xdexStackRaf = raf(() => {
-          stackEl.__xdexStackRaf = null;
-          try { apply(); } catch (e) {}
-        });
-      };
-
-      if (typeof ResizeObserver === 'function' && !stackEl.__xdexStackRO) {
-        const ro = new ResizeObserver(scheduleApply);
-        const observed = new Set();
-        const observe = (el) => {
-          if (!el || observed.has(el)) return;
-          // 只观察元素（文本节点无 box）
-          if (el.nodeType !== 1) return;
-          try { ro.observe(el, { box: 'border-box' }); observed.add(el); } catch (e) {}
-        };
-        observe(quoteEl);
-        Array.from(quoteEl.children).forEach(observe);
-        stackEl.__xdexStackRO = ro;
-        stackEl.__xdexStackROObserve = observe;
-        stackEl.__xdexStackROObserved = observed;
-      }
-
-      if (typeof MutationObserver === 'function' && !stackEl.__xdexStackMO) {
-        const mo = new MutationObserver((records) => {
-          // 新插入的元素补观察（图片激活会重建 .h-threads-img-box 内部结构）
-          const observe = stackEl.__xdexStackROObserve;
-          if (observe) {
-            for (const r of records) {
-              if (r.addedNodes) {
-                r.addedNodes.forEach((n) => {
-                  observe(n);
-                  if (n && n.children) Array.from(n.children).forEach(observe);
-                });
-              }
-            }
-          }
-          scheduleApply();
-        });
-        // attributes 只盯会影响高度的 style/class（图片激活靠切 class 改变尺寸）
-        mo.observe(quoteEl, {
-          childList: true,
-          subtree: true,
-          attributes: true,
-          attributeFilter: ['style', 'class', 'width', 'height', 'src']
-        });
-        stackEl.__xdexStackMO = mo;
-      }
-
-      // 图片载入：捕获阶段监听（一次挂载覆盖浮窗内所有 img），load 后重测一次
-      if (!stackEl.__xdexStackImgBound) {
-        stackEl.__xdexStackImgBound = true;
-        quoteEl.addEventListener('load', (e) => {
-          const t = e.target;
-          if (t && t.tagName === 'IMG') scheduleApply();
-        }, true);
-        // 图片加载失败也会改变布局（占位塌陷），同样重测
-        quoteEl.addEventListener('error', (e) => {
-          const t = e.target;
-          if (t && t.tagName === 'IMG') scheduleApply();
-        }, true);
-      }
-
-      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(apply);
-      // 首帧后补一次：initContent 等同步初始化会改变高度，但可能不触发任何观察器
-      setTimeout(scheduleApply, 0);
-    }
     function enableDragForTop($quote, $handles) {
       // 与四角缩放一致：仅在本次 mousedown 手势内挂 window 监听，mouseup 卸掉。
       // 避免「后开层 off 掉全局 qpdrag → 关层后下层只剩 mousedown、拖不动」。
@@ -15205,11 +15057,6 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
         const startH = startRect.height;
         $box.addClass('is-resizing');
         $overlay.data('isDragging', true); // 避免缩放结束点到遮罩误关
-        // 用户手动缩放后标记一次（供其它逻辑判别"这是用户尺寸，不要自动改"）
-        try {
-          const stackEl = $box[0] && $box[0].parentElement;
-          if (stackEl && stackEl.classList.contains('qp-stack')) stackEl.dataset.qpUserSized = '1';
-        } catch (err) {}
         const onMove = (ev) => {
           ev.preventDefault();
           const dx = ev.clientX - startX;
@@ -15247,15 +15094,6 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
             top: top + 'px',
             left: left + 'px'
           });
-          // ★ 把手挂在 .qp-stack 上，缩放改的是 .qp-quote —— 必须同步 stack 尺寸，
-          //   否则把手不跟随（拉大后面板边缘与把手错位、底部抓手抓不到）。
-          try {
-            const stackEl = $box[0] && $box[0].parentElement;
-            if (stackEl && stackEl.classList.contains('qp-stack')) {
-              stackEl.style.width = w + 'px';
-              stackEl.style.height = h + 'px';
-            }
-          } catch (err) {}
         };
         const onUp = () => {
           $box.removeClass('is-resizing');
