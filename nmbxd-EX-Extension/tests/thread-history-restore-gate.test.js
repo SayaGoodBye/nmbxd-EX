@@ -49,8 +49,11 @@ test('恢复：目标元素必须在当前页容器内（克隆页不认）', ()
 test('恢复：SeamlessPageAppended 发生即停止轮询', () => {
   assert(/document\.addEventListener\('SeamlessPageAppended', stop, \{ once: true \}\)/.test(restore), '必须监听无缝翻页事件');
   assert(/const tryScroll = \(\) => \{\s*if \(stopped\) return;/.test(restore), 'tryScroll 入口必须检查 stopped');
-  assert(/if \(stopped\) return;\s*try \{\s*if \(el\.isConnected && inCurrentPageScope\(el\)\)/.test(restore),
-    '二次校准也必须检查 stopped 与作用域');
+  // 重构后：落点改由 stabilizeScrollAfterRestore 完成，双击校准收敛在它内部；
+  // 因此 stopped 检查移到 place() —— 门闩等待返回后仍需确认未发生翻页。
+  assert(/const place = \(\) => \{\s*if \(stopped\) return;\s*stabilizeScrollAfterRestore\(el, urlPage\);/.test(restore),
+    'place() 必须在门闩等待后仍检查 stopped，再交给 stabilizeScrollAfterRestore');
+  assert(/stabilizeScrollAfterRestore/.test(src), '必须存在稳定性收尾函数');
 });
 
 test('恢复：轮询窗口收窄（不再覆盖用户停留后触发翻页的时段）', () => {
@@ -78,9 +81,14 @@ test('仍保留：标记消费即清、30s 时效、?r= 优先', () => {
   assert(/Date\.now\(\) - Number\(armed\.at\) <= 30000/.test(restore), '30s 时效仍在');
 });
 
-test('仍保留：命中的二次校准（800ms）与原地居中', () => {
-  assert(/el\.scrollIntoView\(\{ block: 'center', behavior: 'auto' \}\);/.test(restore), '必须以 center 对齐');
-  assert(/\}, 800\);/.test(restore), '800ms 二次校准仍在');
+test('仍保留：原地居中（center 对齐）与多次校准', () => {
+  // 重构后校准从"固定 800ms 一次"改为"多轮采样直到高度稳定"，
+  // 但 core 行为不变：必须以 center 对齐，且至少有一次延迟复检。
+  const stab = src.slice(src.indexOf('function stabilizeScrollAfterRestore'));
+  assert(/block: 'center'/.test(stab), '必须以 center 对齐');
+  assert(/behavior: 'auto'/.test(stab), '必须用 auto 行为（不能平滑滚动干扰恢复）');
+  // 多轮校验：存在延迟重试（setTimeout 或轮询）
+  assert(/setTimeout\(/.test(stab), '必须保留延迟复检');
 });
 
 // ─────────── 运行 ───────────

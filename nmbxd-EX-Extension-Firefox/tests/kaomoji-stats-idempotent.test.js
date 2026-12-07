@@ -159,7 +159,10 @@ test('边界折半的端到端效果：边界条目排名后移，且落在未�
 
 // ─────────── ④ 源级守卫 ───────────
 test('WebDAV 分支不得再出现 r + (l - base) 的增量写法', () => {
-  const i = src.indexOf('merged = {};\n            const keys = new Set(Object.keys(local)');
+  // 锚点不能依赖精确缩进（不同分支/格式化后空格数会变）：
+  // 用「merged = {}」+「new Set(Object.keys(local)」在同一段内出现来定位。
+  const re = /merged\s*=\s*\{\};\s*\n\s*const keys = new Set\(Object\.keys\(local\)/;
+  const i = src.search(re);
   assert(i >= 0, 'webdav merge block must exist');
   const block = src.slice(i, src.indexOf('// 推进基线到合并值', i));
   assert(block.indexOf('delta') < 0, 'delta-based accumulation must be gone');

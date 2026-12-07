@@ -85,6 +85,44 @@ test('applyResizeForRotation 读 img.width（属性）→ 属性必须先被同�
   assert(startHd.indexOf("setAttribute('width'") > 0, 'width attr sync must exist for rotation correctness');
 });
 
+
+// ─────────── ⑤ 占位图尺寸污染校正 ───────────
+test('★ 必须有 syncThumbWidthAttr：缩略图加载成功时校正 width 属性', () => {
+  // 场景：缩略图首次失败 → 浏览器错误占位图（naturalWidth 极小）参与布局，
+  //       width/height 属性被固定成占位尺寸；之后加载成功却没人更新属性 →
+  //       未激活图片以"占位图大小"渲染（用户实测的窄竖条）。
+  const i = src.indexOf('function syncThumbWidthAttr(');
+  assert(i >= 0, 'helper must exist');
+  const j = src.indexOf('function installImageWidthAttrFix(', i);
+  const block = src.slice(i, j);
+  assert(/img\.naturalWidth/.test(block), 'must read naturalWidth');
+  assert(/XDEX_IMG_MIN_VALID_W/.test(block), 'must reject placeholder-sized images');
+  assert(/removeAttribute\('width'\)/.test(block), 'must drop attributes for placeholder images');
+  assert(/setAttribute\('width', String\(nw\)\)/.test(block), 'must write real width on success');
+  assert(/xdexHdLoaded === '1'\) return/.test(block), 'must leave the HD/active path alone');
+});
+
+test('★ 必须有全局 load/error 委托，且在函数早退判断之前安装', () => {
+  assert(/function installImageWidthAttrFix\(/.test(src), 'installer must exist');
+  assert(/__installed/.test(src), 'installer must be idempotent');
+  const i = src.indexOf('function enableHDImageAndLayoutFix(root = document) {');
+  assert(i >= 0, 'entry point must exist');
+  const head = src.slice(i, i + 900);
+  assert(/installImageWidthAttrFix\(\)/.test(head), 'must install on entry');
+  // 必须在 __documentProcessed 早退之前（否则第二次调用不再安装）
+  const install = head.indexOf('installImageWidthAttrFix');
+  const early = head.indexOf('__documentProcessed');
+  assert(install >= 0 && (early < 0 || install < early), 'install must precede the early-return check');
+});
+
+test('图片 error 时必须清掉 width/height（占位尺寸不可信）', () => {
+  const i = src.indexOf('function installImageWidthAttrFix(');
+  const j = src.indexOf('}', src.indexOf("document.addEventListener('error'", i));
+  const block = src.slice(i, j + 400);
+  assert(/removeAttribute\('width'\)/.test(block), 'error path must drop width');
+  assert(/removeAttribute\('height'\)/.test(block), 'error path must drop height');
+});
+
 // ─────────── 运行 ───────────
 (async () => {
   let pass = 0;
