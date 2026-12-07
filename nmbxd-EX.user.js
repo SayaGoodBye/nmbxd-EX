@@ -1,7 +1,7 @@
 ﻿// ==UserScript==
 // @name         X岛-EX
 // @namespace    https://github.com/SayaGoodBye/nmbxd-EX
-// @version      4.5.0
+// @version      4.6.0
 // @description  X岛-EX 网页端增强，移动端般的浏览体验：快捷切换饼干-发送前二次确认 / 添加页首页码 / 关闭图片水印 / 预览真实饼干 / 隐藏无标题-无名氏-版规 / 显示外部图床 / 自动刷新饼干 toast提示 / 无缝翻页-自动翻页 / 默认原图+控件 / 新标签打开串 / 优化引用弹窗 / 拓展引用格式 / 当页回复编号 / 扩展坞增强 / 拦截回复中间页 / 颜文字拓展 / 高亮PO主 / 发串UI调整 / 『分组标记饼干』 / 『屏蔽饼干』 / 『只看饼干』 / 『屏蔽关键词』- 隐藏-折叠 / 增强X岛匿名版 / 版块页快速回复 / 展开版块页长串 / 野生搜索酱 / unvcode-零宽空格模式 / 侧边栏收起 / 图片显示模式 / 图片自动压缩-非法图像格式（无GCT）GIF重编码 / 链接自动识别 / 使用数据-设置项-导入导出-剪贴板文件 / 常用串 / 浏览历史 / 发言历史 / 移动端订阅 / 阅图模式 / WebDAV同步 / 导出串 / 导入饼干。
 // @author       XY
 // @match        https://*.nmbxd1.com/*
@@ -39,7 +39,7 @@
 // @icon         https://image.nmb.best/image/2026-06-03/6a1fcea41fad3.png
 // @icon64       https://image.nmb.best/image/2026-06-03/6a1fced8e0e64.png
 // @license      WTFPL
-// @changelog    ### 新增\n\n- 新增自定义颜文字，可新增自定义颜文字或隐藏当前面板中的颜文字\n- 新增自定义饼干，可选择导入饼干 JSON/ 二维码图像 / 图像链接，仅发送时候可用\n\n### 优化\n\n- 版块页快捷回复后更新/添加对应串在浏览历史中的记录\n- 右键含 ?page=&r= 的链接可直接将对应消息添加入发言历史\n- 版块页/时间线中每个串的[回应]与浏览记录相关联而不是默认进入第一页\n- 记忆浏览过的串的阅读进度，打开时定位到对应位置\n\n### 修复\n\n- 修复导出时只有串首Po主饼干标记为Po的问题\n- 修复导出文件中每页都会包含串首的问题\n- 修复预览中文本较多时回复浮窗的拖拽把手错位的问题\n- 修复被删除的发言以墓碑形式出现在发言历史中的问题\n- 修复打开回复浮窗时候可能出现在页面左上角而非居中的问题\n- 修复深色模式下拓展引用浮窗中红名饼干不是红色的问题\n- 修复版块页快捷回复后增量更新丢失“名称”、链接没有自动识别的问题\n
+// @changelog    ### 新增\n\n - 应官方对第三方服务器交互的要求，新增授权弹窗，有关功能首次使用前需确认授权\n - 版块页与时间线页面新增「加入/更新浏览历史」按钮\n - 在串内末页时接管 F5 用以检查回复更新，如需整页刷新可使用 Ctrl+F5 \n\n ### 优化\n\n - 浏览历史/发言历史/订阅页的长主串默认折叠，避免占据版面过多（来自Github @kakenhides）\n - 颜文字面板中阻止滚轮事件穿透，避免浏览颜文字时误滚后方页面\n \n### 修复\n\n - 修复导入饼干导致的「未应用饼干」问题；导入饼干现在可作为鉴权饼干使用（可访问日记版等需要应用饼干的版块）；若导入饼干实际存在于登录账号饼干列表中，则共享发送冷却\n - 修复大图加载失败后无响应的问题，现在失败后会重试两次，均失败则回退到缩略图\n - 修复引用浮窗在展开变长后，拖拽条位置不正确的问题\n - 修复颜文字使用次数统计在开启 WebDAV 同步时发生倍增的问题\n - 修复在加载原图完成后激活图片容器时仍是缩略图大小的问题\n - 修复在浏览器占位图加载之后才成功加载出的图像保持占位图大小的问题
 // @note         特别感谢：icon由9HrD12x设计并绘制 >>No.68765505
 // @note         致谢：切饼代码移植自[XD-Enhance](https://greasyfork.org/zh-CN/scripts/438164-xd-enhance)
 // @note         致谢：外部图床代码二改自[显示x岛图片链接指向的图片](https://greasyfork.org/zh-CN/scripts/546024-%E6%98%BE%E7%A4%BAx%E5%B2%9B%E5%9B%BE%E7%89%87%E9%93%BE%E6%8E%A5%E6%8C%87%E5%90%91%E7%9A%84%E5%9B%BE%E7%89%87)
@@ -257,7 +257,18 @@ function xdexEarlyDarkEnabled() {
         '@keyframes xdex-icon-sync-spin{to{transform:rotate(360deg)}}' +
         '.xdex-icon-loading .xdex-icon-sync{animation:xdex-icon-sync-spin .8s linear infinite}' +
         '.xdex-board-refresh-btn:disabled{opacity:.55;cursor:default}' +
+        '.xdex-board-history-btn.xdex-history-added{color:#0a8a0a}' +
         '.xdex-edit-default-btn{display:inline-flex;align-items:center;justify-content:center;padding:0;border:none;background:none;cursor:pointer;color:inherit;flex-shrink:0;vertical-align:middle;margin-right:2px;}' +
+        // ★ 圆角方框外观（与 .xdex-icon-btn 逐条等价），单独成一个类而不是直接复用 .xdex-icon-btn：
+        //   .xdex-edit-default-btn 是齿轮/铅笔等"无框图标按钮"的公共类，还用在
+        //   kaomoji-undo-btn / kaomoji-reset-btn / 默认饼干编辑等位置；把框加在公共类上会连带改一批按钮。
+        //   只有明确需要外框的按钮才挂 .xdex-boxed-btn。
+        //   尺寸/圆角/配色必须与设置面板里 sp_openThreadExport、sp_openImageViewer 那几个 30×30 按钮一致，
+        //   否则同一行里几个按钮大小不一（用户就此报过）。
+        '.xdex-edit-default-btn.xdex-boxed-btn{width:30px;height:30px;padding:0;border:1px solid var(--xdex-sp-border,#bfa58f);border-radius:8px;background:var(--xdex-sp-panel-bg,#F0E0D6);box-sizing:border-box;}' +
+        '.xdex-edit-default-btn.xdex-boxed-btn:hover{border-color:#00ffcc !important;color:#00ffcc !important;}' +
+        '.xdex-edit-default-btn.xdex-boxed-btn:active{border-color:#00b386 !important;color:#00b386 !important;}' +
+        ':root.xdex-custom-dark .xdex-edit-default-btn.xdex-boxed-btn,:root.xdex-darkreader-active .xdex-edit-default-btn.xdex-boxed-btn{background:#2b2c2d;border-color:#555;color:#d9d0d0;}' +
         '.xdex-edit-default-btn:hover{color:#00ffcc !important;}' +
         '#xdex-image-viewer.xdex-iv-no-sep .xv-page-separator{display:none !important;}' +
         ':root.xdex-custom-dark .kaomoji-item.kaomoji-active{background:#3a3d40 !important;}';
@@ -700,6 +711,7 @@ function xdexEarlyDarkEnabled() {
   // WebDAV 连接检查（插头）/ 手动同步（双向循环箭头）
   const XDEX_ICON_PLUG = '<svg class="xdex-icon-plug" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 7V3M15 7V3"/><path d="M7 7h10v4a5 5 0 0 1-5 5 5 5 0 0 1-5-5z"/><path d="M12 16v5"/></svg>';
   const XDEX_ICON_SYNC = '<svg class="xdex-icon-sync" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.9-3"/><path d="M5.1 4v4h4"/><path d="M4 13a8 8 0 0 0 14.9 3"/><path d="M18.9 20v-4h-4"/></svg>';
+  const XDEX_ICON_HISTORY = '<svg class="xdex-icon-history" width="16" height="16" viewBox="-1 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v5h5"></path><path d="M3.05 13A9 9 0 1 0 6 5.3L3 8"></path><path d="M12 7v5l4 2"></path></svg>';
   const XDEX_ICON_GEAR = '<svg class="xdex-icon-gear" viewBox="0 0 24 24" style="display:block;width:16px;height:16px;" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
   // 颜文字编辑模式三按钮专用图标（统一 16px、currentColor、stroke-width 2、圆角端点）
   // 编辑：铅笔 + 底线（Feather edit-3），语义“编辑列表”
@@ -804,6 +816,342 @@ function xdexEarlyDarkEnabled() {
         console.warn('[X岛-EX] setting panel easter egg failed', e);
       }
     });
+  }
+  /* ===== 授权（功能门控）=====
+   * 未授权时：对应设置**保持原开/关值**、仅背景变灰、功能不加载；点击该行跳转到授权弹窗的对应项。
+   * 授权状态默认全部授予；随「导出/导入」与「WebDAV 同步」一起迁移（不必每端各授权一次）。
+   * 首次进入需要授权的版本：启动即弹窗，必须滚动读完并点「完成」才可关闭；此后不再主动弹。
+   */
+  const XDEX_CONSENT_KEY = 'xdex_consent';
+  const XDEX_CONSENT_TERMS_VERSION = 1;   // 升高 → 首次进入时重新要求阅读
+  const XDEX_CONSENT_FEATURES = [
+    { id: 'updateCheck', label: '检查更新', desc: 'GreasyFork / ScriptCat / GitHub', control: 'sp_enableUpdateCheck' },
+    { id: 'externalImage', label: '显示外部图床', desc: '串中指向的第三方图床', control: 'sp_enableExternalImagePreview' },
+    { id: 'searchService', label: '野生搜索酱', desc: 'site检索', control: 'sp_searchServiceBy4sY' },
+    { id: 'webdavSync', label: 'WebDAV 同步', desc: '用户自行配置的服务器（撤销不清空配置）', control: 'sp_webdavAutoSync' }
+  ];
+  function getConsentState() {
+    let raw = null;
+    try { raw = GM_getValue(XDEX_CONSENT_KEY, null); } catch (e) { raw = null; }
+    const st = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
+    const granted = (st.granted && typeof st.granted === 'object' && !Array.isArray(st.granted)) ? st.granted : {};
+    return { version: XDEX_CONSENT_TERMS_VERSION, readVersion: Number(st.readVersion) || 0, granted: Object.assign({}, granted) };
+  }
+  function saveConsentState(st) {
+    try { GM_setValue(XDEX_CONSENT_KEY, st); } catch (e) {}
+  }
+  function hasConsent(id) {                       // 缺省 = 已授权
+    return getConsentState().granted[id] !== false;
+  }
+  function setConsentGranted(id, on) {
+    const st = getConsentState();
+    st.granted[id] = !!on;
+    saveConsentState(st);
+    return st;
+  }
+  function isConsentTermsRead() { return getConsentState().readVersion >= XDEX_CONSENT_TERMS_VERSION; }
+  function markConsentTermsRead() {
+    const st = getConsentState();
+    st.readVersion = XDEX_CONSENT_TERMS_VERSION;
+    saveConsentState(st);
+  }
+  // 覆盖导出/导入与 WebDAV 的授权分区（两边 merge 时以传入值覆盖本机）
+  function applyImportedConsent(incoming) {
+    if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) return false;
+    const granted = (incoming.granted && typeof incoming.granted === 'object' && !Array.isArray(incoming.granted)) ? incoming.granted : null;
+    if (!granted) return false;
+    const st = getConsentState();
+    Object.keys(granted).forEach((k) => { if (XDEX_CONSENT_FEATURES.some(f => f.id === k)) st.granted[k] = granted[k] !== false; });
+    if (Number(incoming.readVersion) > st.readVersion) st.readVersion = Number(incoming.readVersion);
+    saveConsentState(st);
+    return true;
+  }
+  // ---- 门控：灰态 + 守卫 + 生效 ----
+  function getConsentControl(feature) {
+    try { return document.getElementById(feature.control); } catch (e) { return null; }
+  }
+  function applyConsentGateStyles() {
+    try {
+      XDEX_CONSENT_FEATURES.forEach((f) => {
+        const el = getConsentControl(f);
+        if (!el) return;
+        const on = hasConsent(f.id);
+        el.classList.toggle('is-unauthorized', !on);        // 灰态：不改开/关值，只改背景
+        const row = el.closest('.sp_fold_body, .sp_fold, .xdex-consent-row, div');
+        if (row) row.classList.toggle('is-unauthorized-row', !on);
+      });
+      const syncBtn = document.getElementById('btn_webdavSync');
+      if (syncBtn) {
+        const ok = hasConsent('webdavSync');
+        syncBtn.classList.toggle('is-unauthorized', !ok);
+        syncBtn.setAttribute('aria-disabled', ok ? 'false' : 'true');
+      }
+      bindConsentGuards();
+      bindConsentPanelEntry();
+    } catch (e) {}
+  }
+  function bindConsentGuards() {
+    try {
+      if (bindConsentGuards.__done) return;
+      bindConsentGuards.__done = true;
+      XDEX_CONSENT_FEATURES.forEach((f) => {
+        const el = getConsentControl(f);
+        const row = el ? el.closest('div') : null;
+        const targets = [el, row].filter(Boolean);
+        targets.forEach((t) => ['click', 'keydown'].forEach((evt) => t.addEventListener(evt, (e) => {
+          if (hasConsent(f.id)) return;              // 已授权 → 正常交互
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          openConsentModal(f.id);                    // 只跳转，不改开/关值
+        }, true)));
+      });
+      const syncBtn = document.getElementById('btn_webdavSync');
+      if (syncBtn) {
+        syncBtn.addEventListener('click', (e) => {
+          if (hasConsent('webdavSync')) return;
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          openConsentModal('webdavSync');
+        }, true);
+      }
+    } catch (e) {}
+  }
+  function bindConsentPanelEntry() {
+    try {
+      const btn = document.getElementById('btn_xdex_consent');
+      if (!btn || btn.__xdexBound) return;
+      btn.__xdexBound = true;
+      btn.addEventListener('click', (e) => { e.preventDefault(); openConsentModal(null); });
+    } catch (e) {}
+  }
+  // ---- 授权变更的即时生效（不依赖刷新）----
+  // changedId 为空 = 远端变更（全部检查一遍）；否则只处理被改动那一项，避免无谓的额外请求
+  function applyConsentEffects(changedId) {
+    const touch = (id) => !changedId || changedId === id;
+    // 检查更新：撤销 → 清计时器；授权 → 立即初始化并排下一次检查
+    if (touch('updateCheck')) {
+      try {
+        if (hasConsent('updateCheck')) {
+          if (typeof initializeUpdateReminderUI === 'function') initializeUpdateReminderUI();
+          if (typeof scheduleDailyUpdateCheck === 'function') scheduleDailyUpdateCheck();
+        } else if (typeof scheduleNextUpdateCheckTimer === 'function' && typeof getUpdateCheckState === 'function') {
+          scheduleNextUpdateCheckTimer(getUpdateCheckState());   // 内部 clearTimeout + 未授权时直接返回
+        }
+      } catch (e) {}
+    }
+    // 野生搜索酱：撤销 → 还原官方按钮；授权 → 重新替换（幂等）
+    if (touch('searchService')) {
+      try {
+        if (hasConsent('searchService')) { if (typeof searchServiceBy4sY === 'function') searchServiceBy4sY(); }
+        else if (typeof restoreSearchServiceButton === 'function') restoreSearchServiceButton();
+      } catch (e) {}
+    }
+    // 外部图床：由 createImageItem 处按授权现判（撤销后不再发起新请求）
+    // WebDAV：手动/自动同步入口按授权现判
+  }
+  // 跨页面/跨标签：别的页面改了授权 → 本页立刻重绘灰态并停/启功能
+  function bindConsentCrossPageSync() {
+    try {
+      if (bindConsentCrossPageSync.__done) return;
+      bindConsentCrossPageSync.__done = true;
+      if (typeof GM_addValueChangeListener !== 'function') return;
+      GM_addValueChangeListener(XDEX_CONSENT_KEY, (_key, _old, _next, remote) => {
+        if (!remote) return;                       // 本页自己的写入已在变更点即时处理
+        try { applyConsentGateStyles(); } catch (e) {}
+        try { applyConsentEffects(); } catch (e) {}
+      });
+    } catch (e) {}
+  }
+  // ---- 授权弹窗 ----
+  const XDEX_CONSENT_TERMS_HTML = [
+    '<div style="background:#c0392b;color:#fff;padding:8px 10px;border-radius:6px;font-weight:bold;text-align:center;margin-bottom:10px;">本插件为第三方插件，不受 X岛 官方支持</div>',
+    '<h4>1. 本插件与 X岛 的关系</h4>',
+    '<p>X岛-EX（nmbxd-EX）为 X岛 的第三方浏览器扩展与用户脚本，由爱好者开发并维护，非 X岛 官方出品，亦不受 X岛 官方支持。</p>',
+    '<p>为提供浏览以外的功能（检查更新、显示外部图床、野生搜索酱、WebDAV 同步），本插件需与 X岛 官方以外的服务器通信。首次使用前请阅读本说明；阅读至末尾并点击「完成」后方可关闭本页。</p>',
+    '<h4>2. 官方服务器范围</h4>',
+    '<p>除下文列明的第三方服务器外，其余均属 X岛 官方服务器，不在本说明范围内：站点 www.nmbxd.com、www.nmbxd1.com、nmbxd1.com、nmbxd.com；图片 image.nmb.best；接口 api.nmb.best；封面图 moetu.org。</p>',
+    '<h4>3. 第三方服务器清单</h4>',
+    '<p><b>① 更新检查</b>（可在「授权」中关闭）<br>域：update.greasyfork.org、scriptcat.org、raw.githubusercontent.com、github.ikgy.top（镜像）<br>用途：检查是否存在新版本、下载新版本脚本或扩展安装包<br>传输信息：网络 IP、User-Agent，以及含脚本或扩展标识的请求地址（不含版本号）<br>不传输：登录凭据、账号信息、浏览内容。</p>',
+    '<p><b>② 野生搜索酱</b>（可在「授权」中关闭）<br>域：<a href="https://nmb-search.166666666.xyz/" target="_blank" rel="noopener noreferrer">nmb-search.166666666.xyz</a><br>用途：仅在用户点击搜索按钮时于新标签页打开该站点；本插件不内嵌其搜索结果，亦不合并其数据<br>来源：<a href="https://www.nmbxd1.com/t/64792841" target="_blank" rel="noopener noreferrer">https://www.nmbxd1.com/t/<font color="#789922">64792841</font></a><br>传输信息：网络 IP、User-Agent（<b>不发送来源页地址</b>）<br>不传输：登录凭据（受跨域限制，无法携带 X岛 凭据）。</p>',
+    '<p><b>③ 显示外部图床</b>（可在「授权」中关闭）<br>域：串内指向的第三方图床（由发串者指定，非本插件指定）<br>用途：该功能启用时，直接加载串内图片地址予以显示<br>传输信息：网络 IP、User-Agent、来源页地址<br>不传输：登录凭据。</p>',
+    '<p><b>④ WebDAV 同步</b>（可在「授权」中关闭；地址由用户自行填写）<br>域：用户指定的服务器（例如坚果云）<br>用途：将本机数据同步至该服务器<br>传输信息：同步信息，包含设置、浏览历史、发言历史、草稿、颜文字统计、串内饼干偏好、WebDAV 配置、授权状态，以及<b>自定义饼干（登录凭据）</b><br>该服务器由用户指定，本插件无法获知其数据处理方式；撤销授权不会删除已填写的配置，仅停止同步。</p>',
+    '<h4>4. 第三方获取的信息</h4>',
+    '<p>· <b>请求内容</b>：经第三方服务器转发的请求内容（如外部图床的图片地址、搜索关键词）对该服务器可见。<br>· <b>网络信息</b>：第三方服务器可获取网络 IP、User-Agent，以及在跨域加载图片或页面跳转时的来源页地址。<br>· <b>登录凭据</b>：X岛 的登录凭据（userhash）仅发送至 X岛 官方服务器；受跨域限制，第三方服务器无法获取。WebDAV 同步信息中的凭据由用户主动上传。</p>',
+    '<h4>5. 数据留存与责任</h4>',
+    '<p>上述请求由各第三方服务器依其自身策略处理与保存。本插件无法查看、修改或删除其日志，亦无从知晓其保存期限。<b>X岛 无法保证第三方服务器上的数据安全，本插件不对第三方服务器的行为负责。</b></p>',
+    '<p>本插件于本机保存的内容包括：浏览历史、发言历史、草稿、自定义饼干、自定义饼干切换时生成的会话记录，以及授权状态（均可在设置中清空或导出）。</p>',
+    '<h4>6. 内容来源</h4>',
+    '<p>本插件显示的内容均来源于 X岛（官网地址：https://www.nmbxd.com ）。导出文件的内容同样来源于 X岛，并保留原串链接；内容版权归 X岛 及原作者所有，仅限个人保存与私下分享。</p>',
+    '<h4>7. 相关公告原文引用</h4>',
+    '<p><font color="#789922">&gt;&gt;No.69730537</font><br><font color="#789922">&gt;&gt;No.69730629</font><br><font color="#789922">&gt;&gt;No.69750713</font></p>',
+    '<h4>8. 未授权的影响</h4>',
+    '<p>未授权不影响主要功能：看时间线、看串、发串、看图、浏览历史、发言历史、草稿、颜文字、深色模式、无缝翻页、引用预览、图片显示模式、原图加载等均照常可用（上述功能仅访问 X岛 官方服务器）。</p>',
+    '<p>受影响的功能为：检查更新、显示外部图床、野生搜索酱、WebDAV 备份同步。设置中已保存的开关状态将予保留，重新授权后按原状态生效（灰显仅表示未授权，并非关闭设置）。用户可随时于 设置 →「授权」 中修改。</p>',
+    '<p>点击「完成」即表示用户已阅读并接受本说明。</p>'
+  ].join('');
+  function ensureConsentModal() {
+    if (document.getElementById('xdex-consent-modal')) return document.getElementById('xdex-consent-modal');
+    const wrap = document.createElement('div');
+    wrap.id = 'xdex-consent-modal';
+    wrap.setAttribute('role', 'dialog');
+    wrap.setAttribute('aria-modal', 'true');
+    // z-index 10003：高于设置面板(9999)/导出弹窗(10001)，但**低于引用浮窗(10004)**——
+    // 条款里的 >>No.x 要能触发原生引用预览与拓展引用浮窗，浮窗必须盖在本弹窗之上。
+    wrap.style.cssText = 'display:none;position:fixed;inset:0;z-index:10003;align-items:center;justify-content:center;padding:12px;';
+    wrap.innerHTML =
+      '<div id="xdex-consent-backdrop" style="position:absolute;inset:0;background:rgba(0,0,0,.45);"></div>' +
+      '<div class="xdex-consent-dialog" style="position:relative;display:flex;flex-direction:column;width:min(94vw,760px);max-width:calc(100vw - 24px);' +
+      'max-height:calc(100vh - 64px);background:var(--xdex-sp-panel-bg,#FFFFEE);border-radius:10px;overflow:hidden;box-shadow:0 8px 30px rgba(0,0,0,.3);">' +
+      '<div class="xdex-consent-head" style="flex:0 0 auto;padding:10px 16px;background:var(--xdex-sp-head-bg,#F0E0D6);font-weight:bold;font-size:15px;border-bottom:1px solid var(--xdex-sp-border,#eee);">授权</div>' +
+      '<div id="xdex-consent-body" class="xdex-consent-body" tabindex="0" style="flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:12px 16px;font-size:13px;line-height:1.6;">' +
+      '<div id="xdex-consent-terms" class="h-threads-content">' + XDEX_CONSENT_TERMS_HTML + '</div>' +
+      '<div id="xdex-consent-list" style="margin-top:14px;border-top:1px solid var(--xdex-sp-border,#eee);padding-top:10px;"></div>' +
+      '</div>' +
+      '<div class="xdex-consent-foot" style="flex:0 0 auto;padding:10px 16px;border-top:1px solid var(--xdex-sp-border,#eee);display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
+      '<span id="xdex-consent-hint" style="font-size:11px;color:#999;">请向下滚动阅读至条款末尾</span>' +
+      '<button type="button" id="xdex-consent-done" disabled style="padding:6px 12px;">完成</button>' +
+      '</div>' +
+      '</div>';
+    document.body.appendChild(wrap);
+    // 配色写死 + !important：避免站点深色样式 / Dark Reader 把正文与标题压成暗底暗字
+    try {
+      if (!document.getElementById('xdex-consent-style')) {
+        const st = document.createElement('style');
+        st.id = 'xdex-consent-style';
+        st.textContent =
+          '#xdex-consent-modal{color-scheme:light;}' +
+          '#xdex-consent-modal .xdex-consent-dialog,#xdex-consent-modal .xdex-consent-body,#xdex-consent-modal .xdex-consent-foot{background:#FFFFEE !important;}' +
+          '#xdex-consent-modal .xdex-consent-head{background:#F0E0D6 !important;color:#333 !important;border-bottom-color:#eee !important;}' +
+          '#xdex-consent-modal .xdex-consent-body{color:#333 !important;}' +
+          '#xdex-consent-modal .xdex-consent-body h4,#xdex-consent-modal .xdex-consent-body b{color:#333 !important;}' +
+          '#xdex-consent-modal .xdex-consent-body p{color:#555 !important;}' +
+          '#xdex-consent-modal .xdex-consent-item{color:#333 !important;}' +
+          '#xdex-consent-modal .xdex-consent-item span{color:#555 !important;font-size:11px;}' +
+          ':root.xdex-custom-dark #xdex-consent-modal .xdex-consent-item span{color:#aab4be !important;}' +
+          '#xdex-consent-modal .xdex-consent-item.is-target{background:#EAF6FF !important;border-color:#7da6bf !important;}' +
+          '#xdex-consent-modal .xdex-consent-foot{border-top-color:#eee !important;}' +
+          '#xdex-consent-modal #xdex-consent-hint{color:#999 !important;}' +
+          '#xdex-consent-modal #xdex-consent-hint.is-read{color:#0a8a0a !important;font-weight:bold;}' +
+          ':root.xdex-custom-dark #xdex-consent-modal #xdex-consent-hint.is-read{color:#5fd07a !important;}' +
+          ':root.xdex-custom-dark #xdex-consent-modal .xdex-consent-dialog,:root.xdex-custom-dark #xdex-consent-modal .xdex-consent-body,:root.xdex-custom-dark #xdex-consent-modal .xdex-consent-foot{background:#2b2b2b !important;}' +
+          ':root.xdex-custom-dark #xdex-consent-modal .xdex-consent-head{background:#3a3a3a !important;color:#e6e6e6 !important;border-bottom-color:#444 !important;}' +
+          ':root.xdex-custom-dark #xdex-consent-modal .xdex-consent-body,:root.xdex-custom-dark #xdex-consent-modal .xdex-consent-body h4,:root.xdex-custom-dark #xdex-consent-modal .xdex-consent-body b{color:#e6e6e6 !important;}' +
+          ':root.xdex-custom-dark #xdex-consent-modal .xdex-consent-body p{color:#c9c9c9 !important;}' +
+          ':root.xdex-custom-dark #xdex-consent-modal .xdex-consent-item.is-target{background:#33424f !important;border-color:#5c7d99 !important;}' +
+          ':root.xdex-custom-dark #xdex-consent-modal .xdex-consent-foot{border-top-color:#444 !important;}' +
+          ':root.xdex-custom-dark #xdex-consent-modal #xdex-consent-done{background:#3a3a3a;color:#e6e6e6;border-color:#555;}' +
+          ':root.xdex-custom-dark #xdex-consent-modal #xdex-consent-done:disabled{color:#888;}';
+        document.head.appendChild(st);
+      }
+    } catch (e) {}
+    // 滚轮约束：复用设置面板同一套（面板内可滚就滚面板，滚到头则吞掉，绝不穿透到后方页面）
+    try { if (typeof installWheelScrollContainment === 'function') installWheelScrollContainment(wrap, '#xdex-consent-body'); } catch (e) {}
+    try {
+      const bd = wrap.querySelector('#xdex-consent-backdrop');
+      if (bd) bd.addEventListener('wheel', (e) => { e.preventDefault(); e.stopPropagation(); }, { passive: false });
+    } catch (e) {}
+    // 四个授权开关（默认勾选 = 默认授权）
+    const list = wrap.querySelector('#xdex-consent-list');
+    XDEX_CONSENT_FEATURES.forEach((f) => {
+      const item = document.createElement('div');
+      item.dataset.consentItem = f.id;
+      item.className = 'xdex-consent-item';
+      item.style.cssText = 'display:flex;align-items:flex-start;gap:8px;padding:8px;border-radius:6px;border:1px solid transparent;';
+      item.innerHTML = '<input type="checkbox" class="xdex-switch" id="xdex-consent-sw-' + f.id + '" style="margin-top:2px;">' +
+        '<label for="xdex-consent-sw-' + f.id + '" style="flex:1;cursor:pointer;">' +
+        '<b style="display:block;">' + f.label + '</b>' +
+        '<span style="font-size:11px;color:#666;">' + f.desc + '</span></label>';
+      list.appendChild(item);
+      const sw = item.querySelector('input');
+      sw.addEventListener('change', () => {
+        const before = hasConsent(f.id);
+        setConsentGranted(f.id, sw.checked);
+        applyConsentGateStyles();
+        if (before !== sw.checked) applyConsentEffects(f.id);   // 只对被改动的项即时停/启
+      });
+    });
+    try { bindConsentCrossPageSync(); } catch (e) {}
+    // 只能由「完成」关闭：遮罩点击与 Esc 都不关闭
+    wrap.querySelector('#xdex-consent-backdrop').addEventListener('click', (e) => e.stopPropagation());
+    wrap.addEventListener('keydown', (e) => { if (e.key === 'Escape') e.stopPropagation(); }, true);
+    const body = wrap.querySelector('#xdex-consent-body');
+    const done = wrap.querySelector('#xdex-consent-done');
+    const hint = wrap.querySelector('#xdex-consent-hint');
+    const checkRead = () => {
+      const atBottom = body.scrollTop + body.clientHeight >= body.scrollHeight - 8;
+      if (atBottom) {
+        done.disabled = false;
+        hint.textContent = '已读完，可点击「完成」';
+        hint.classList.add('is-read');   // 颜色由样式表带 !important 控制（内联色会被它覆盖）
+      }
+    };
+    body.addEventListener('scroll', checkRead);
+    wrap.__xdexCheckRead = checkRead;
+    // 内容不足一屏时无需滚动：构建后先判一次，否则「完成」会一直禁用
+    try { requestAnimationFrame(checkRead); } catch (e) { setTimeout(checkRead, 0); }
+    done.addEventListener('click', () => {
+      if (done.disabled) return;
+      markConsentTermsRead();
+      closeConsentModal();
+      applyConsentGateStyles();
+    });
+    // 条款里的原生引用号：必须让**站点自身**的脚本绑定 hover 处理器，否则原生引用浮窗不会出现。
+    // 站点的绑定入口是 window.initContent(root)（本插件已把它包成"先原始逻辑 + 再 extendQuote"），
+    // 直接调用它即可同时得到：① 站点原生 hover 预览 ② 插件的拓展引用标注/点击浮窗。
+    try {
+      const termsEl = wrap.querySelector('#xdex-consent-terms');
+      if (typeof window.initContent === 'function') window.initContent(termsEl);
+      else if (typeof extendQuote === 'function') extendQuote(termsEl);
+    } catch (e) {}
+    return wrap;
+  }
+  function openConsentModal(targetId) {
+    let wrap = null;
+    try { wrap = ensureConsentModal(); } catch (e) { return; }
+    if (!wrap) return;
+    wrap.style.display = 'flex';
+    // 每次打开都补一次站点的引用号初始化（幂等）：条款节点需在可见后才被站点脚本正确处理。
+    // window.initContent 已被本插件包装为"站点原始逻辑 + extendQuote"，因此这一步同时覆盖
+    // 原生 hover 预览与插件的拓展引用（点击浮窗）。
+    try {
+      const termsEl = wrap.querySelector('#xdex-consent-terms');
+      if (termsEl) {
+        if (typeof window.initContent === 'function') window.initContent(termsEl);
+        else if (typeof extendQuote === 'function') extendQuote(termsEl);
+      }
+    } catch (e) {}
+    XDEX_CONSENT_FEATURES.forEach((f) => {
+      const sw = document.getElementById('xdex-consent-sw-' + f.id);
+      if (sw) sw.checked = hasConsent(f.id);
+    });
+    const body = wrap.querySelector('#xdex-consent-body');
+    const item = targetId ? wrap.querySelector('[data-consent-item="' + targetId + '"]') : null;
+    try {
+      wrap.querySelectorAll('[data-consent-item]').forEach((el) => el.classList.remove('is-target'));
+      if (item) {
+        item.classList.add('is-target');
+        body.scrollTop = Math.max(0, item.offsetTop - body.clientHeight / 2);
+      } else {
+        body.scrollTop = 0;
+      }
+    } catch (e) {}
+    // 弹窗打开期间锁住页面滚动（配合滚轮约束，避免后方页面跟着滚）
+    try {
+      if (!wrap.__xdexPrevBodyOverflow) wrap.__xdexPrevBodyOverflow = document.body.style.overflow || '';
+      document.body.style.overflow = 'hidden';
+    } catch (e) {}
+    try { (item ? item.querySelector('input') : wrap.querySelector('#xdex-consent-done')).focus(); } catch (e) {}
+    try { const cb = wrap.__xdexCheckRead; if (typeof cb === 'function') cb(); } catch (e) {}
+  }
+  function closeConsentModal() {
+    const wrap = document.getElementById('xdex-consent-modal');
+    if (wrap) wrap.style.display = 'none';
+    try {
+      if (wrap && wrap.__xdexPrevBodyOverflow !== undefined) {
+        document.body.style.overflow = wrap.__xdexPrevBodyOverflow || '';
+        wrap.__xdexPrevBodyOverflow = undefined;
+      }
+    } catch (e) {}
   }
   const SettingPanel = {
     key: 'myScriptSettings',
@@ -1106,6 +1454,11 @@ function xdexEarlyDarkEnabled() {
                       --xdex-sp-footer-bg: #FFFFEE;
                       --xdex-sp-border: #eee;
                       --xdex-sp-shadow: rgba(0,0,0,0.2);
+                      /* 通用折叠组件「展开/收起」按钮配色（订阅页/浏览历史/发言历史共用）：
+                         在 #FFFFEE 上对比度 6.75:1（AA 正文达标）。原有文字动作按钮用的 #07d
+                         仅 4.44:1，故这里单列 token 而非沿用。 */
+                      --xdex-collapse-toggle-color: #0059b3;
+                      --xdex-collapse-toggle-hover: #004d99;
                   }
                   :root.xdex-darkreader-active {
                       --xdex-sp-panel-bg: #2b2c2d;
@@ -1113,6 +1466,9 @@ function xdexEarlyDarkEnabled() {
                       --xdex-sp-footer-bg: #2b2c2d;
                       --xdex-sp-border: #4b4d50;
                       --xdex-sp-shadow: rgba(0,0,0,0.55);
+                      /* 深色：沿用本站蓝 #66ccff，在 #2b2c2d 上对比度 7.76:1 */
+                      --xdex-collapse-toggle-color: #66ccff;
+                      --xdex-collapse-toggle-hover: #9ecbff;
                       /* shadcn 风格 token：脚本内从未定义，导致 42 处 var() 恒取 fallback。
                          深色下面板底色已是 #2b2c2d，而 fallback 的 #333/#666 深字压深底不可读；
                          仅在深色类下补定义，light 模式继续走原 fallback（行为零变化） */
@@ -1628,6 +1984,73 @@ function xdexEarlyDarkEnabled() {
                            white-space:pre-wrap;
                            overflow-wrap:anywhere;
                       }
+                    .xdex-collapsible {
+                           margin:15px 40px 6px;
+                      }
+                    /* 组件内的正文交给 .xdex-collapsible 承担外边距；这里提高一级权重，
+                       以覆盖 .xdex-history-item .h-threads-content 的同名外边距（同权重时靠先后顺序，太脆） */
+                    .xdex-collapsible > .xdex-collapsible-preview > .h-threads-content {
+                           margin:0;
+                      }
+                    .xdex-collapsible.is-collapsed .xdex-collapsible-preview {
+                           max-height:${COLLAPSE_PREVIEW_HEIGHT}px;
+                           overflow:clip;
+                      }
+                    /* 仅在真的被截断时淡出末行，提示"下面还有内容"（短贴不加，避免整段发虚） */
+                    .xdex-collapsible.is-collapsed.is-truncated .xdex-collapsible-preview {
+                           -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 26px), transparent 100%);
+                           mask-image: linear-gradient(to bottom, #000 calc(100% - 26px), transparent 100%);
+                      }
+                    /* 纯文字按钮：无边框无底色、整行可点、内容居中——与面板既有的
+                       .xdex-history-reply-action 同一范式，不另立"盒子按钮"外观 */
+                    .xdex-collapsible-toggle {
+                           display:flex;
+                           align-items:center;
+                           justify-content:center;
+                           gap:4px;
+                           width:100%;
+                           min-height:32px;
+                           margin:2px 0 0;
+                           padding:4px 0;
+                           border:0;
+                           border-radius:6px;
+                           background:transparent;
+                           color:var(--xdex-collapse-toggle-color, #0059b3);
+                           font:inherit;
+                           font-size:13px;
+                           line-height:1.6;
+                           cursor:pointer;
+                           overflow-anchor:none;
+                      }
+                    /* display:flex 会盖掉 UA 的 [hidden]{display:none}，必须显式兜回来 */
+                    .xdex-collapsible-toggle[hidden] {
+                           display:none;
+                      }
+                    .xdex-collapsible-toggle:hover {
+                           color:var(--xdex-collapse-toggle-hover, #004d99);
+                           text-decoration:underline;
+                      }
+                    .xdex-collapsible-toggle:focus-visible {
+                           outline:2px solid var(--xdex-collapse-toggle-color, #0059b3);
+                           outline-offset:-2px;
+                      }
+                    /* 方向指示（APG 披露模式）：收起时朝下、展开时翻转朝上 */
+                    .xdex-collapsible-toggle-icon {
+                           width:7px;
+                           height:7px;
+                           border-right:1.5px solid currentColor;
+                           border-bottom:1.5px solid currentColor;
+                           transform:rotate(45deg) translate(-1px, -1px);
+                           transition:transform .2s ease;
+                      }
+                    .xdex-collapsible-toggle[aria-expanded="true"] .xdex-collapsible-toggle-icon {
+                           transform:rotate(225deg) translate(-1px, -1px);
+                      }
+                    @media (prefers-reduced-motion: reduce) {
+                           .xdex-collapsible-toggle-icon {
+                                  transition:none;
+                           }
+                      }
                     .xdex-history-item .h-threads-info {
                            display:flex;
                            align-items:flex-start;
@@ -1771,6 +2194,7 @@ function xdexEarlyDarkEnabled() {
                   this.syncAuxiliaryControls();
                   if (typeof window.__xdexSyncDarkReaderTheme === 'function') window.__xdexSyncDarkReaderTheme();
                   $('#sp_cover').fadeIn();
+                  try { if (typeof applyConsentGateStyles === 'function') applyConsentGateStyles(); } catch (e) {}
                   spUpdate('maybeShowPendingUpdateDialogOnPanelOpen');
                 })
         );
@@ -1806,6 +2230,15 @@ function xdexEarlyDarkEnabled() {
           .xdex-switch::before { content:""; position:absolute; width:14px; height:14px; left:1px; top:1px; border-radius:50%; background:#FFFFEE; box-shadow:0 1px 2px rgba(0,0,0,.24); transition:transform .18s ease; }
           .xdex-switch:checked { background:#66CCFF; border-color:#7da6bf; }
           input.xdex-switch.fixed-on:checked:disabled { background:#00FFCC; border-color:#00b894; }
+          /* 未授权：保持原开/关位置，只把背景改成灰色（功能不加载，点击去授权） */
+          .xdex-switch.is-unauthorized,
+          .xdex-switch.is-unauthorized:checked,
+          input.xdex-switch.is-unauthorized.fixed-on:checked:disabled {
+            background:#c9c9c9 !important; border-color:#ababab !important; cursor:not-allowed !important;
+          }
+          .is-unauthorized-row > label,
+          .is-unauthorized-row > span { color:#999 !important; }
+          .xdex-unauthorized-locked { cursor:not-allowed !important; opacity:.6; }
           .xdex-switch:checked::before { transform:translateX(16px); }
           /* 饼干偏好开关圆圈：当前饼干命中本串偏好→深青(#006666)，未命中→红(#EE0000)；未开启偏好不着色 */
           .xdex-cookie-check-sw.xdex-cookie-pref-match::before { background:#006666; }
@@ -1885,7 +2318,7 @@ function xdexEarlyDarkEnabled() {
                   </select>
                 </div>
                 <div style="${checkboxRowStyle}"><input type="checkbox" id="sp_enableFavoriteThreads" class="xdex-switch fixed-on" role="switch" checked disabled><label for="sp_enableFavoriteThreads"> 常用串</label></div>
-                <div style="${checkboxRowStyle}"><input type="checkbox" id="sp_enableSubscriptionFeed" class="xdex-switch fixed-on" role="switch" checked disabled><label for="sp_enableSubscriptionFeed"> 我的订阅</label><button type="button" id="sp_openDefaultSubscriptionFeed" class="xdex-edit-default-btn" style="margin-left:4px;" title="设置默认订阅号">${XDEX_ICON_GEAR}</button></div>
+                <div style="${checkboxRowStyle}"><input type="checkbox" id="sp_enableSubscriptionFeed" class="xdex-switch fixed-on" role="switch" checked disabled><label for="sp_enableSubscriptionFeed"> 我的订阅</label><button type="button" id="sp_openDefaultSubscriptionFeed" class="xdex-edit-default-btn xdex-boxed-btn" style="margin-left:4px;" title="设置默认订阅号">${XDEX_ICON_GEAR}</button></div>
                 <div style="${checkboxRowStyle}"><input type="checkbox" id="sp_enableImageViewerMode" class="xdex-switch fixed-on" role="switch" checked disabled><label for="sp_enableImageViewerMode"> 阅图模式</label><input type="checkbox" id="sp_imageViewerSeparators" class="xdex-switch" role="switch"><label for="sp_imageViewerSeparators"> 分隔线</label><button type="button" id="sp_openImageViewer" class="xdex-icon-btn" style="margin-left:4px;" title="打开阅图模式">${XDEX_ICON_IMAGE}</button></div>
                 <div style="${checkboxRowStyle}"><input type="checkbox" id="sp_autoSelectReportReason" class="xdex-switch fixed-on" role="switch" checked disabled><label for="sp_autoSelectReportReason"> 值班室优化</label></div>
                 <div style="${checkboxRowStyle}"><input type="checkbox" id="sp_enableThreadExport" class="xdex-switch fixed-on" role="switch" checked disabled><label for="sp_enableThreadExport"> 导出串</label><button type="button" id="sp_openThreadExport" class="xdex-icon-btn" style="margin-left:4px;" title="打开导出窗口">${XDEX_EXPORT_ICON}</button></div>
@@ -1923,7 +2356,7 @@ function xdexEarlyDarkEnabled() {
                   </div>
                   <div class="sp_fold_body" style="display:none;padding:8px 10px;background:#F0E0D6;">
                     <div style="font-size:12px;color:#666;margin-bottom:6px;line-height:1.5;">
-                      粘贴二维码链接、二维码图片链接或 饼干JSON（{"cookie":"***","name":"***"}），或直接选择二维码图片。自定义饼干<b>只用于发送</b>，不改变页面登录状态，也不会附加到其它请求中。
+                      粘贴二维码链接、二维码图片链接或 饼干JSON（{"cookie":"***","name":"***"}），或直接选择二维码图片。选中后会把会话切换为该饼干身份（可访问需登录的版块，发送也用它）；用户脚本环境无法改写站点 Cookie，该环境下仅发送时携带。
                     </div>
                     <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
                       <input id="sp_custom_cookie_input" type="text" placeholder="二维码链接 / 图片链接 / JSON" class="uk-input" style="flex:1 1 240px;min-width:0;height:28px;box-sizing:border-box;padding:0 8px;font-size:13px;">
@@ -2228,12 +2661,14 @@ function xdexEarlyDarkEnabled() {
                 <button id="sp_feeds_next" type="button" style="padding:4px 10px;">下一页</button>
               </div>
               <div class="sp_panel_actions" style="display:flex;align-items:center;gap:10px;">
+                <button id="btn_xdex_consent" type="button" style="padding:6px 10px;display:none;">授权</button>
                 <button id="sp_apply" style="padding:6px 10px;">保存并刷新</button>
                 <button id="sp_close" style="padding:6px 10px;">关闭</button>
               </div>
             </div>
           </div>
         </div>`;
+      releaseCollapseObserver('subscriptionFeed');
       $('#sp_cover').remove();
       $('body').append(html);
       syncFavoriteThreadsLinks();
@@ -2261,6 +2696,8 @@ function xdexEarlyDarkEnabled() {
         $('#sp_panel_footer .sp_panel_links').show();
         $('#sp_panel_footer .sp_panel_links a').toggle(nextModule === 'settings');
         $('#sp_apply').toggle(nextModule === 'settings');
+        // 「授权」仅属于设置页：浏览历史 / 我的发言 / 我的订阅 等模块不显示
+        $('#btn_xdex_consent').toggle(nextModule === 'settings');
         $('#sp_feeds_pager').toggle(nextModule === 'feeds');
         updateThreadHistoryDebugState({
           lastPanelModule: nextModule,
@@ -3802,6 +4239,13 @@ $('#favorite-thread-inputs-container').off('click', '.favorite-thread-delete').o
         saveDraftRegistry(Array.from(newRegistry));
         return { imported, overwritten };
       }
+      // ★ 颜文字使用次数：**幂等合并**（取较大值），不做加法。
+      //   历史 bug：早期用「加法累加」做双向同步，每轮 WebDAV 拉取都把自己的计数当新增再叠加，
+      //   数值逐轮翻倍（实测 log2(count) 集中在 47~68，即约 47~68 轮，真实次数仅 1~8）。
+      //   加法在任何"重复投递"的场景（同步重试、导入同一份备份、基线过期）都会失控；
+      //   取最大值天然幂等：同一份数据合并 N 次结果不变。
+      //   代价：两台设备各自用了 5 次，合并后是 5 而非 10 —— 对「常用」排序无影响（取较重一侧）。
+      const KAOMOJI_COUNT_MAX = 1e6;   // 防御性上限：真用到百万次本就不现实，超出必是脏数据
       function mergeKaomojiStats(localStats, importedStats) {
         const local = (localStats && typeof localStats === 'object') ? localStats : {};
         const imported = (importedStats && typeof importedStats === 'object') ? importedStats : {};
@@ -3810,14 +4254,23 @@ $('#favorite-thread-inputs-container').off('click', '.favorite-thread-delete').o
           const impVal = imported[key];
           const localVal = result[key];
           if (!localVal) {
-            result[key] = impVal;
+            // ★ 单边首次导入同样要过上限：脏数据往往就是"本地还没有"的那一侧，
+            //   直接赋值会把 1e21 原样带进来（实测漏网）。
+            if (impVal && typeof impVal === 'object' && (Number(impVal.count) || 0) > KAOMOJI_COUNT_MAX) {
+              result[key] = {
+                count: KAOMOJI_COUNT_MAX,
+                lastUsed: Number(impVal.lastUsed) || 0
+              };
+            } else {
+              result[key] = impVal;
+            }
           } else if (typeof impVal === 'object' && typeof localVal === 'object') {
             const localCount = Number(localVal.count) || 0;
             const impCount = Number(impVal.count) || 0;
             const localLast = Number(localVal.lastUsed) || 0;
             const impLast = Number(impVal.lastUsed) || 0;
             result[key] = {
-              count: localCount + impCount,
+              count: Math.min(Math.max(localCount, impCount), KAOMOJI_COUNT_MAX),
               lastUsed: Math.max(localLast, impLast)
             };
           }
@@ -3826,6 +4279,8 @@ $('#favorite-thread-inputs-container').off('click', '.favorite-thread-delete').o
       }
       function collectFullExportPayload(selection) {
         const payload = {};
+        // 授权状态（是否读过条款 + 四项授权）随导出/导入与 WebDAV 一并迁移，不必每端各授权一次
+        try { payload.xdexConsent = getConsentState(); } catch (e) {}
         if (selection.settings) {
           payload.myScriptSettings = Object.assign({}, SettingPanel.defaults, GM_getValue(SettingPanel.key, {}));
         }
@@ -3905,6 +4360,7 @@ $('#favorite-thread-inputs-container').off('click', '.favorite-thread-delete').o
         options = options || {};
         const payload = importData.payload;
         const report = {};
+        try { if (payload.xdexConsent) applyImportedConsent(payload.xdexConsent); } catch (e) {}
         if (payload.myScriptSettings) {
           const local = Object.assign({}, SettingPanel.defaults, GM_getValue(SettingPanel.key, {}));
           const merged = mergeSettingsForFullImport(local, payload.myScriptSettings);
@@ -3978,6 +4434,14 @@ $('#favorite-thread-inputs-container').off('click', '.favorite-thread-delete').o
                 console.log('[webdav] 颜文字统计基线缺失且本端曾同步过：已按当前本地值重建基线，避免旧计数被重复累加');
               }
             }
+            // ★ 增量语义改为**幂等取最大值**（不再用 r + (l - base)）。
+            //   旧写法的翻倍机理：delta = l - base 表示"本端新增"，再与远端全量相加。
+            //   一旦 base 过期（换设备 / 远端被别的设备推进 / 本地曾清空重建基线 /
+            //   别名折叠导致基线留有本地已无的 key），delta 会把远端已有的量重复算进来：
+            //     merged = R + (L - B)，当 L≈R 且 B≈0 时 → 2R，之后每轮再翻一倍。
+            //   实测：count 的 log2 值密集分布在 47~68（≈47~68 轮同步），反推真实次数仅 1~8；
+            //   213 条里 86 条已超出 Number.MAX_SAFE_INTEGER（2^53），完全失去整数精度。
+            //   取最大值不依赖基线是否正确 —— 基线再脏，合并结果也只会收敛到两端较重的一侧。
             merged = {};
             const keys = new Set(Object.keys(local).concat(Object.keys(payload.kaomojiStats)));
             keys.forEach((key) => {
@@ -3985,10 +4449,8 @@ $('#favorite-thread-inputs-container').off('click', '.favorite-thread-delete').o
               const r = payload.kaomojiStats[key];
               if (!r) { merged[key] = l; return; }
               if (!l || typeof l !== 'object' || typeof r !== 'object') { merged[key] = r; return; }
-              const baseCount = Number((kaoBase[key] && kaoBase[key].count) || 0);
-              const delta = Math.max(0, (Number(l.count) || 0) - baseCount);
               merged[key] = {
-                count: (Number(r.count) || 0) + delta,
+                count: Math.min(Math.max(Number(l.count) || 0, Number(r.count) || 0), KAOMOJI_COUNT_MAX),
                 lastUsed: Math.max(Number(l.lastUsed) || 0, Number(r.lastUsed) || 0)
               };
             });
@@ -5677,6 +6139,7 @@ ${markedSwatchHtml}
   }
   function isUpdateCheckEnabled() {
     try {
+      if (typeof hasConsent === 'function' && !hasConsent('updateCheck')) return false;   // 未授权 → 不发起更新请求
       const cfg = Object.assign({}, SettingPanel.defaults, GM_getValue(SettingPanel.key, {}));
       return !!cfg.enableUpdateCheck;
     } catch (e) {
@@ -6367,6 +6830,8 @@ ${markedSwatchHtml}
       `;
     }
     function createImageItem(url, containerWidth) {
+      // 授权撤销后不得再向第三方图床发起请求（已渲染的图片不回溯）
+      try { if (typeof hasConsent === 'function' && !hasConsent('externalImage')) return document.createDocumentFragment(); } catch (e) {}
       const frag = document.createDocumentFragment();
       const img = document.createElement('img');
       img.src = url;
@@ -6643,7 +7108,7 @@ ${markedSwatchHtml}
   }
 
   /* --------------------------------------------------
-   * 自定义饼干：链接 / 二维码图片 / JSON 导入，仅用于发送链路
+   * 自定义饼干：链接 / 二维码图片 / JSON 导入；切换后作为会话身份（受限版块可读、发送即用）
    * -------------------------------------------------- */
   const CUSTOM_COOKIE_KEY = 'xdex_custom_cookies';
   const CUSTOM_COOKIE_MAX_BYTES = 8192;
@@ -6698,17 +7163,54 @@ ${markedSwatchHtml}
   const isCustomCookieMarkedInvalid = (name) => getCustomCookieState(name) === 'invalid';
 
   /* ===== [TEMP-DBG] 饼干状态诊断探针 —— 测试完整体删除 =====
-   * 为什么用 localStorage 而不是 console：
-   *   扩展 content script 跑在 ISOLATED world，DevTools 默认上下文读不到这里的变量；
-   *   而 localStorage 与页面共用，同源导航也不清空，页面 console 里可直接取。
-   * 读取：localStorage.getItem('xdex-dbg-log')
-   * 清空：localStorage.removeItem('xdex-dbg-log')
-   */
-  const XDEX_DBG_KEY = 'xdex-dbg-log';
-  const XDEX_DBG_MAX = 600;
+   * 仅控制台输出（不落 localStorage：避免污染站点存储、且各平台一致）===== */
+  // 自定义饼干 → 站点饼干编号（即"饼干列表"里那条的编号，形如 123456）—— 仅供调试日志。
+  // 依据：站点编号只存在于"本账号的饼干列表"里 → 只有该饼干本身就在自己列表里时才匹配得上；
+  // 别的账号的饼干不在自己列表里 → 只能给 userhash 缩写，拿不到这种编号（数据源里就没有，与算法无关）。
+  // digestUserhash 是异步的（crypto.subtle），而 xdexDbgCookieTag 是同步的 → 结果存 Map 供同步读取。
+  const customCookieSiteIdCache = new Map();   // userhash 值 → { id, name, desc } | null
+  function clearCustomCookieSiteIdCache() { try { customCookieSiteIdCache.clear(); } catch (e) {} }
+  async function resolveCustomCookieSiteId(rawValue) {
+    const raw = String(rawValue || '');
+    if (!raw) return null;
+    if (customCookieSiteIdCache.has(raw)) return customCookieSiteIdCache.get(raw);
+    let hit = null;
+    try {
+      const digest = await digestUserhash(raw);
+      if (digest) {
+        const cache = getCookieUserhashDigestCache();
+        const entry = Object.values(cache).find(item => item && item.digest === digest);
+        if (entry) hit = { id: entry.id, name: entry.name, desc: entry.desc };
+      }
+    } catch (e) {}
+    customCookieSiteIdCache.set(raw, hit);
+    try {
+      xdexDbg('cookieSiteId:custom', {
+        abbrev: abbreviateName(raw),
+        siteId: hit ? hit.id : null,
+        siteName: hit ? abbreviateName(hit.name || '') : null,
+        reason: hit ? 'matched-own-cookie-list' : 'not-in-own-cookie-list'
+      });
+    } catch (e) {}
+    return hit;
+  }
+  // 同步读取：undefined = 尚未解析；null = 已解析但不在自己列表里；其它 = 站点编号
+  function getCustomCookieSiteIdTag(rawValue) {
+    try {
+      if (!customCookieSiteIdCache.has(rawValue)) return undefined;
+      const hit = customCookieSiteIdCache.get(rawValue);
+      return hit && hit.id != null ? hit.id : null;
+    } catch (e) { return undefined; }
+  }
   function xdexDbgCookieTag(c) {
     if (!c) return null;
-    if (c.custom) return 'custom:' + abbreviateName(c.name || '');
+    if (c.custom) {
+      const tag = 'custom:' + abbreviateName(c.name || '');
+      let raw = '';
+      try { raw = String(getCustomCookieValue(c.name) || ''); } catch (e) {}
+      const siteId = raw ? getCustomCookieSiteIdTag(raw) : undefined;
+      return siteId != null ? tag + '→' + siteId : tag;
+    }
     return 'site:' + c.id + '/' + abbreviateName(c.name || '');
   }
   function xdexDbgDocUserhash() {
@@ -6719,30 +7221,26 @@ ${markedSwatchHtml}
   }
   function xdexDbg(tag, data) {
     try {
-      const uh = xdexDbgDocUserhash();
       const entry = {
         t: new Date().toISOString().slice(11, 23),
         tag: String(tag),
         page: (location.pathname + location.search).slice(0, 90),
         host: location.hostname,
-        docUH: uh.count,
+        docUH: xdexDbgDocUserhash().count,
         cur: xdexDbgCookieTag(getCurrentCookie()),
         lastUsed: xdexDbgCookieTag(getLastUsedCookie()),
         data: data || null
       };
-      console.log('[xdex-dbg] ' + entry.tag, data || '', '| cur=' + entry.cur, '| lastUsed=' + entry.lastUsed, '| docUH=' + entry.docUH);
-      let arr = [];
-      try { arr = JSON.parse(localStorage.getItem(XDEX_DBG_KEY) || '[]'); } catch (e) { arr = []; }
-      if (!Array.isArray(arr)) arr = [];
-      arr.push(entry);
-      while (arr.length > XDEX_DBG_MAX) arr.shift();
-      localStorage.setItem(XDEX_DBG_KEY, JSON.stringify(arr));
+      // 结构化对象作为独立参数：控制台可直接展开/右键复制对象，全平台行为一致。
+      console.log('[xdex-dbg] ' + entry.tag + ' | cur=' + entry.cur + ' | lastUsed=' + entry.lastUsed + ' | docUH=' + entry.docUH, data || '', entry);
     } catch (e) {}
   }
   /* ===== [TEMP-DBG] end ===== */
 // ===== 自定义饼干发送：只影响这一次 POST =====
+// 说明：本段讲的是"这一次 POST 怎么带身份"；**会话本身**的对齐（可访问受限版块）另见
+// alignSessionToCookie / ensureSessionAlignedOnLoad —— 脚本端现在也会写 jar（document.cookie）。
 // 发送链路按 getXDexRuntimeInfo().kind 分流（chrome-* 与 firefox-* 完全等价，见 isXDex*Kind）：
-//  - userscript：GM_xmlhttpRequest + 显式 Cookie 头（不触碰 cookie jar，严格隔离）
+//  - userscript：GM_xmlhttpRequest + 显式 Cookie 头（本次 POST 不依赖 jar 内容）
 //  - <browser>-extension：DNR 会话规则只改发帖 POST（严格隔离），被拒则退回临时切换
 //  - <browser>-extension-limited：没有 DNR，退回 cookie 容器接口替换（再退回临时切换）
 //  - qwqnt：Electron 客户端，GM 请求走 IPC 无法携带 FormData → 临时切换 document.cookie
@@ -6775,10 +7273,7 @@ function readAllUserhashCookieValues() {
   return out;
 }
 function userhashApexDomain() {
-  const host = location.hostname;
-  if (/(^|\.)nmbxd1\.com$/i.test(host)) return '.nmbxd1.com';
-  if (/(^|\.)nmbxd\.com$/i.test(host)) return '.nmbxd.com';
-  return '';
+  return xdexApexOfHost(location.hostname);
 }
 function writeUserhashCookie(value, options) {
   const opts = options || {};
@@ -6900,7 +7395,8 @@ function getJarCookieApi() {
 async function jarGetAllCookies(url) {
   const api = getJarCookieApi();
   if (api === 'qwqnt') {
-    const res = await window.QwQNTNmbxd.xdexCookies('getAll', {});
+    // 显式作用域：新客户端按白名单采纳（支持四域同写）；老客户端忽略该字段 → 仍按发送方页面取数
+    const res = await window.QwQNTNmbxd.xdexCookies('getAll', { url });
     if (!res || res.ok !== true) throw new Error((res && res.error) || '饼干接口不可用');
     return res.cookies || [];
   }
@@ -6913,7 +7409,7 @@ async function jarGetAllCookies(url) {
 async function jarSetCookie(details, url) {
   const api = getJarCookieApi();
   if (api === 'qwqnt') {
-    const res = await window.QwQNTNmbxd.xdexCookies('set', details);
+    const res = await window.QwQNTNmbxd.xdexCookies('set', Object.assign({ url }, details));
     if (!res || res.ok !== true) throw new Error((res && res.error) || '饼干接口不可用');
     return;
   }
@@ -6932,7 +7428,7 @@ async function jarSetCookie(details, url) {
 async function jarRemoveCookie(name, url) {
   const api = getJarCookieApi();
   if (api === 'qwqnt') {
-    const res = await window.QwQNTNmbxd.xdexCookies('remove', { name });
+    const res = await window.QwQNTNmbxd.xdexCookies('remove', { name, url });
     if (!res || res.ok !== true) throw new Error((res && res.error) || '饼干接口不可用');
     return;
   }
@@ -6957,14 +7453,47 @@ function xdexCookieUrlOf(c) {
     return 'https://' + host + path;
   } catch (e) { return location.origin + '/'; }
 }
-function xdexDbgJarBrief(cookies) {
+// 诊断用：把 jar 里的 userhash 变体逐枚摊开，并标出"当前页面 host 会命中哪一枚"。
+// 目的：定位「自定义饼干发送偶发被判未应用」——需要看清 ① 有几枚 ② 各在哪个域/路径
+// ③ 哪一枚会被当前 host 命中（带出去的那枚）④ 与我们想写的值是否同一个。
+// 只输出值的头尾指纹，不泄露完整 userhash。
+function xdexDbgCookieHostMatch(cookieHost, pageHost) {
   try {
-    return (cookies || []).filter(c => c && c.name === 'userhash').map(c => ({
-      v: String(c.value || '').slice(0, 6) + '..' + String(c.value || '').slice(-4),
-      d: c.domain || '(host-only)',
-      p: c.path,
-      h: !!c.httpOnly
-    }));
+    let d = String(cookieHost || '').replace(/^\./, '');
+    if (!d) return { match: false, hostOnly: true, why: 'no-domain' };
+    const hostOnly = !String(cookieHost || '').startsWith('.');
+    if (hostOnly) return { match: pageHost === d, hostOnly: true, why: hostOnly ? 'host-only:需完全相等' : '' };
+    // domain cookie：pageHost 等于 d 或以 .d 结尾
+    const match = pageHost === d || pageHost.endsWith('.' + d);
+    return { match, hostOnly: false, why: match ? 'domain 后缀匹配' : 'domain 不匹配当前 host' };
+  } catch (e) {
+    return { match: false, hostOnly: false, why: 'err' };
+  }
+}
+function xdexDbgJarBrief(cookies, refValue) {
+  try {
+    const pageHost = location.hostname;
+    const ref = String(refValue || '');
+    const refTag = ref ? String(ref).slice(0, 6) + '..' + String(ref).slice(-4) : null;
+    return (cookies || []).filter(c => c && c.name === 'userhash').map(c => {
+      const hm = xdexDbgCookieHostMatch(c.domain, pageHost);
+      const val = String(c.value || '');
+      return {
+        v: val.slice(0, 6) + '..' + val.slice(-4),
+        len: val.length,
+        d: c.domain || '(host-only)',
+        p: c.path,
+        hO: !!xdexCookieIsHostOnly(c),
+        sec: !!c.secure,
+        http: !!c.httpOnly,
+        ss: c.sameSite || '-',
+        // ★ 关键：这一枚是否会被当前页面 host 命中（会被带出去的就是它）
+        hit: hm.match,
+        why: hm.why,
+        // ★ 关键：这一枚与"我们想写的值"是否同一个
+        sameAsWant: refTag ? (val === ref) : null
+      };
+    });
   } catch (e) { return 'err'; }
 }
 async function withJarSwappedUserhash(cookieValue, task, url) {
@@ -6985,9 +7514,44 @@ async function withJarSwappedUserhash(cookieValue, task, url) {
     }
     try { await jarRemoveCookie('userhash', url); } catch (e) {}
   };
-  xdexDbg('jar:IN', { api: getJarCookieApi(), want: String(cookieValue || '').slice(0,6) + '..' + String(cookieValue || '').slice(-4), before: xdexDbgJarBrief(targets), templateDomain: template ? (template.domain || '(host-only)') : null, templateHttpOnly: template ? !!template.httpOnly : null });
+  // 诊断：除当前 URL 能看到的变体，再对站点两个主域分别枚举一次，
+  // 以便看清"另一域里是否残留一枚旧的 userhash"（跨域残留是偶发错身份的候选来源）。
+  const allUserhashVariants = async () => {
+    const out = [];
+    const seen = new Set();
+    const push = (list, src) => (list || []).forEach((c) => {
+      if (!c || c.name !== 'userhash') return;
+      const k = (c.domain || '') + '|' + (c.path || '') + '|' + String(c.value || '');
+      if (seen.has(k)) return;
+      seen.add(k);
+      out.push(Object.assign({ src }, c));
+    });
+    try { push(await jarGetAllCookies(url), 'url'); } catch (e) {}
+    for (const probe of ['https://www.nmbxd1.com/', 'https://www.nmbxd.com/', 'https://nmbxd.com/', 'https://nmbxd1.com/']) {
+      try { push(await jarGetAllCookies(probe), probe.replace('https://', '').replace(/\/$/, '')); } catch (e) {}
+    }
+    return xdexDbgJarBrief(out, cookieValue);
+  };
+  let _allIn = null;
+  try { _allIn = await allUserhashVariants(); } catch (e) { _allIn = 'err'; }
+  xdexDbg('jar:IN', {
+    api: getJarCookieApi(),
+    pageHost: location.hostname,
+    want: String(cookieValue || '').slice(0, 6) + '..' + String(cookieValue || '').slice(-4),
+    wantLen: String(cookieValue || '').length,
+    before: xdexDbgJarBrief(targets, cookieValue),
+    allVariants: _allIn,
+    templateDomain: template ? (template.domain || '(host-only)') : null,
+    templateHostOnly: template ? !!template.hostOnly : null,
+    templateHttpOnly: template ? !!template.httpOnly : null,
+    templatePath: template ? template.path : null,
+    templateSameSite: template ? (template.sameSite || '-') : null
+  });
   const restore = async () => {
     try {
+      // ★ 若当前所选是自定义饼干且会话已对齐（userhash 已是该饼干的值），**不要把旧值还原回来**。
+      //   还原会把手动对齐的结果冲掉，并重新制造"两枚并存 + 部分请求带旧身份 → 未应用饼干"。
+      if (isSessionAlignedToCurrentCustomCookie()) return;
       await removeAllUserhash();
       for (const c of snapshot) {
         // 用该 cookie 自身的 host+path 作 url，保证还原到原位而非扩散到父域
@@ -7007,7 +7571,7 @@ async function withJarSwappedUserhash(cookieValue, task, url) {
   try {
     await removeAllUserhash();
     let _afterRemove = null;
-    try { _afterRemove = xdexDbgJarBrief(await jarGetAllCookies(url)); } catch (e) { _afterRemove = 'err'; }
+    try { _afterRemove = xdexDbgJarBrief(await jarGetAllCookies(url), cookieValue); } catch (e) { _afterRemove = 'err'; }
     xdexDbg('jar:afterRemove', { remain: _afterRemove });
     const _tplHostOnly = template ? !!template.hostOnly : true;
     await jarSetCookie({
@@ -7022,9 +7586,49 @@ async function withJarSwappedUserhash(cookieValue, task, url) {
       expirationDate: template && !template.session ? template.expirationDate : undefined
     }, url);
     swapped = true;
+    // ★ 自校验：写入后重新枚举"当前 URL 能看到的 + 两个主域的残留"，
+    //   直接给出三个判据：① 当前 URL 现在有几枚 ② 被当前 host 命中的那枚是否等于想要的值
+    //   ③ 别的域是否还残留旧值（会导致旁路请求用错身份）。
     let _afterSet = null;
-    try { _afterSet = xdexDbgJarBrief(await jarGetAllCookies(url)); } catch (e) { _afterSet = 'err'; }
-    xdexDbg('jar:afterSet', { now: _afterSet });
+    let _verify = null;
+    try {
+      const _now = await jarGetAllCookies(url);
+      _afterSet = xdexDbgJarBrief(_now, cookieValue);
+      const mine = (_now || []).filter(c => c && c.name === 'userhash');
+      const hit = mine.find(c => xdexDbgCookieHostMatch(c.domain, location.hostname).match) || null;
+      let _residual = null;
+      try { _residual = await allUserhashVariants(); } catch (e) { _residual = 'err'; }
+      _verify = {
+        count: mine.length,
+        hitValueMatchesWant: hit ? (String(hit.value || '') === String(cookieValue || '')) : null,
+        hitDomain: hit ? (hit.domain || '(host-only)') : null,
+        residualOtherDomains: Array.isArray(_residual) ? _residual.filter(r => r && r.hit === false) : _residual,
+        VERDICT: hit
+          ? (String(hit.value || '') === String(cookieValue || '') ? 'ok:会话将带出正确值' : 'MISMATCH:当前 host 命中的不是想要的值')
+          : 'NO-HIT:当前 host 命中的 userhash 已不存在（写入落在了别的域/路径）'
+      };
+    } catch (e) { _afterSet = 'err'; _verify = 'err'; }
+    xdexDbg('jar:afterSet', { now: _afterSet, verify: _verify });
+    // ★ 一句话结论：不需要展开对象，看这一行即可判断"身份是否已正确布置"
+    try {
+      const _v = _verify && typeof _verify === 'object' ? _verify : null;
+      if (_v) {
+        const _residual = Array.isArray(_v.residualOtherDomains) ? _v.residualOtherDomains.length : -1;
+        const _ok = _v.VERDICT === 'ok:会话将带出正确值' && _v.count === 1 && _residual === 0;
+        console.log(
+          '[xdex-dbg] ★ 饼干身份自检 → ' + (_ok ? '正常' : '异常') +
+          ' ｜ VERDICT=' + _v.VERDICT +
+          ' ｜ 当前URL可见枚数=' + _v.count +
+          ' ｜ 命中域=' + (_v.hitDomain || '-') +
+          ' ｜ 命中值=想要的值?' + (_v.hitValueMatchesWant === true ? '是' : '否') +
+          ' ｜ 其它域残留=' + (_residual < 0 ? 'unknown' : _residual + ' 枚') +
+          ' ｜ pageHost=' + location.hostname
+        );
+        if (!_ok && _v.hitDomain) {
+          console.warn('[xdex-dbg] ★ 注意：本次发送的身份布置与当前页 host 不匹配（模板域/残留导致），这正是「偶发未应用饼干」的候选机制。');
+        }
+      }
+    } catch (e) {}
     return await task();
   } catch (err) {
     if (!swapped) err.xdexCookieApiFailed = true;
@@ -7043,6 +7647,337 @@ async function sendWithCookieSwap(form, fd, cookieValue, controller) {
     });
     return res.text();
   });
+}
+// 当前所选饼干是否就是"已被对齐进会话"的那个自定义饼干。
+// 用于 withJarSwappedUserhash 的 restore()：已对齐时不能再还原旧 userhash。
+// 当前"已对齐进会话"的自定义饼干值（内存标记）。
+// 为什么不用 document.cookie 判断：userhash 可能是 httpOnly（站点各异），那时 JS 读不到，
+// 判定会假阴性 → restore() 会把旧 userhash 还原回来、把对齐结果冲掉（退回到"未应用饼干"）。
+let sessionAlignedValue = '';
+function isSessionAlignedToCurrentCustomCookie() {
+  try {
+    const cur = getCurrentCookie();
+    if (!cur || !cur.custom || !cur.name) return false;
+    const want = getCustomCookieValue(cur.name);
+    if (!want) return false;
+    // 主判据：内存标记（不依赖 cookie 可读性）
+    if (sessionAlignedValue && String(sessionAlignedValue) === String(want)) return true;
+    // 兜底：document.cookie 可读时再比一次（例如页面刷新后内存标记已丢失）
+    const m = String(document.cookie || '').match(/(?:^|;\s*)userhash=([^;]*)/);
+    return !!m && String(m[1] || '') === String(want);
+  } catch (e) {
+    return false;
+  }
+}
+// ===== 会话对齐的共享工具：四域探针 / 变体读取 / 可注册域（对齐与交还共用）=====
+// 目标探针 = 当前页 + 四个主域（按 host 去重）。QwQNT 的主进程 cookie 接口恒以 senderUrl 为作用域
+// （get/set/remove 全部如此），跨域既看不到也写不进，因此它只保留"当前页"这一枚。
+const SESSION_ALIGN_BEFORE_KEY = 'xdex_session_align_before';
+function xdexApexOfHost(host) {
+  const h = String(host || '').toLowerCase();
+  if (/(^|\.)nmbxd1\.com$/.test(h)) return '.nmbxd1.com';
+  if (/(^|\.)nmbxd\.com$/.test(h)) return '.nmbxd.com';
+  return '';
+}
+// QwQNT：能力协商。老客户端没有 caps（返回 {ok:false}）或忽略显式 url → 只能操作当前域。
+// 结果缓存，避免每次对齐都多一次 IPC 往返。
+let xdexQwqntCrossDomainCache = null;
+async function xdexQwqntSupportsCrossDomainCookies() {
+  if (xdexQwqntCrossDomainCache !== null) return xdexQwqntCrossDomainCache;
+  try {
+    const bridge = (typeof window !== 'undefined' && window.QwQNTNmbxd) ? window.QwQNTNmbxd : null;
+    const res = (bridge && typeof bridge.xdexCookies === 'function') ? await bridge.xdexCookies('caps', {}) : null;
+    xdexQwqntCrossDomainCache = !!(res && res.ok === true && res.crossDomain === true);
+  } catch (e) {
+    xdexQwqntCrossDomainCache = false;
+  }
+  return xdexQwqntCrossDomainCache;
+}
+// 目标探针 = 当前页 + 四个主域（按 host 去重）。
+// QwQNT 仅在"客户端支持显式作用域"时才加入四域：否则多探针只会重复返回同一批（当前域），
+// 写入也会因 url/domain 不同域被 Electron 拒绝 —— 表现为"只写当前域"，白跑几轮。
+async function xdexSessionAlignProbes() {
+  const out = [];
+  const add = (u) => {
+    let h = '';
+    try { h = new URL(u, location.href).hostname; } catch (e) { return; }
+    if (!h || out.some(p => p.host === h)) return;
+    out.push({ url: u, host: h, apex: xdexApexOfHost(h) });
+  };
+  add(location.href);
+  const api = getJarCookieApi();
+  const allowCross = api === 'qwqnt' ? await xdexQwqntSupportsCrossDomainCookies() : true;
+  if (api && allowCross) {
+    ['https://www.nmbxd1.com/', 'https://www.nmbxd.com/', 'https://nmbxd1.com/', 'https://nmbxd.com/'].forEach(add);
+  }
+  return out;
+}
+async function xdexReadUserhashVariants(probe) {
+  try { return ((await jarGetAllCookies(probe.url)) || []).filter(c => c && c.name === 'userhash'); }
+  catch (e) { return null; }
+}
+function xdexUserhashAttrs(c, fallback) {
+  const f = fallback || null;
+  return {
+    path: (c && c.path) || (f && f.path) || '/',
+    secure: c ? !!c.secure : (f ? !!f.secure : true),
+    httpOnly: c ? !!c.httpOnly : !!(f && f.httpOnly),
+    sameSite: (c && c.sameSite) || (f && f.sameSite) || 'lax',
+    expirationDate: c && !c.session ? c.expirationDate : undefined
+  };
+}
+// ===== 自定义饼干：把站点会话对齐到所选饼干（等价于原生 switchTo 之后的最终状态）=====
+// 背景：自定义饼干来自其它账号，站点没有 switchTo 入口可用，因此由客户端自己把 userhash
+// 落成"该账号那一枚"。关键点是**不还原**——只有这样，无论请求走 XHR / 表单 / 页面跳转，
+// 带出去的身份都是正确的，不再出现"部分请求用了旧身份 → 服务器回未应用饼干"。
+// 在能读写 cookie 容器的运行时（扩展 chrome.cookies / QwQNT IPC）用它精确清理各作用域变体；
+// 脚本端没有容器接口，退化为 document.cookie 写入（见 alignSessionToCookieViaDocument）。
+let sessionAlignSeq = 0;          // 互斥：重复点击/快速切换时只让最后一次生效
+let sessionAlignChain = Promise.resolve();
+async function alignSessionToCookie(cookieValue) {
+  const value = String(cookieValue || '');
+  if (!value) return { ok: false, reason: 'empty' };
+  // 脚本端没有 cookie 容器接口：改用 document.cookie 直接写入（实测服务端接受 JS 写入的 userhash），
+  // 只覆盖当前可注册域的作用域，跨域残留清不掉。
+  if (!getJarCookieApi()) return alignSessionToCookieViaDocument(value);
+  // 互斥且"只让最后一次生效"：重复点击/快速切换时，旧任务结束后若已有更新的请求，
+  // 直接放弃本任务（避免两次对齐交错写入，最终落到旧值）。
+  const mySeq = ++sessionAlignSeq;
+  const run = async () => {
+  if (mySeq !== sessionAlignSeq) return { ok: false, reason: 'superseded' };
+  const pageHost = location.hostname;
+  try {
+    // 1) 目标探针：当前页 + 四个主域（QwQNT 视客户端能力而定，见 xdexSessionAlignProbes）
+    const probes = await xdexSessionAlignProbes();
+    const probe0 = probes[0];
+    // 2) 认准站点自身的作用域"方言"：当前页命中那枚是不是 host-only。
+    //    照抄它，四域写法才与站点一致：host-only 方言 → 每个 host 各一枚；
+    //    domain 方言 → 每个可注册域一枚（一枚即覆盖该域下所有 host，天然同步）。
+    const isHostOnly = (c) => xdexCookieIsHostOnly(c);
+    const hostMatches = (c, host) => {
+      const d = String((c && c.domain) || '').replace(/^\./, '');
+      if (!d) return false;
+      const h = String(host || pageHost);
+      return h === d || h.endsWith('.' + d);
+    };
+    const pageVariants = (await xdexReadUserhashVariants(probe0)) || [];
+    const pageTpl = pageVariants.find(c => hostMatches(c, pageHost)) || null;
+    const preferHostOnly = pageTpl ? isHostOnly(pageTpl) : false;
+    const targets = [];
+    for (const p of probes) {
+      const list = (await xdexReadUserhashVariants(p)) || [];
+      const tpl = list.find(c => hostMatches(c, p.host)) || null;
+      const scope = preferHostOnly ? undefined : ((tpl && !isHostOnly(tpl) ? tpl.domain : '') || p.apex || undefined);
+      const key = (scope || p.host) + '|' + ((tpl && tpl.path) || '/');
+      if (targets.some(t => t.key === key)) continue;   // 同一作用域只写一次
+      targets.push({ key, domain: scope, writeUrl: tpl ? xdexCookieUrlOf(tpl) : p.url, attrs: xdexUserhashAttrs(tpl, pageTpl) });
+    }
+    // 3) 快照"对齐之前"的身份，供交还时原样写回。
+    //    已存在快照就不覆盖——A→B 二次切换时仍要能还原到最初的站点身份。
+    let snapshot = null;
+    try { snapshot = GM_getValue(SESSION_ALIGN_BEFORE_KEY, null); } catch (e) {}
+    if (!snapshot || !Array.isArray(snapshot.domains)) {
+      const domains = [];
+      for (const p of probes) {
+        const list = await xdexReadUserhashVariants(p);
+        domains.push({
+          host: p.host,
+          cookies: (list || []).map(c => Object.assign({ domain: c.domain || null, value: String(c.value || '') }, xdexUserhashAttrs(c, pageTpl)))
+        });
+      }
+      snapshot = { at: Date.now(), value, domains };
+      try { GM_setValue(SESSION_ALIGN_BEFORE_KEY, snapshot); } catch (e) {}
+    }
+    // 4) 写优先，四域同步的关键：**先把目标身份写到全部探针作用域**，再清理异值残留。
+    //    这个顺序保证任何时刻都不存在"某个域还没有正确身份"的中间态。
+    const writeTargets = async () => {
+      for (const t of targets) {
+        try { await jarSetCookie(Object.assign({ name: 'userhash', value, domain: t.domain }, t.attrs), t.writeUrl); } catch (e) {}
+      }
+    };
+    const deleteNonTarget = async () => {
+      let removed = 0;
+      for (const p of probes) {
+        const list = await xdexReadUserhashVariants(p);
+        if (!list) continue;
+        for (const c of list) {
+          if (String(c.value || '') === value) continue;   // 同值即同身份，多枚亦无害
+          try { await jarRemoveCookie('userhash', xdexCookieUrlOf(c)); removed += 1; } catch (e) {}
+        }
+      }
+      return removed;
+    };
+    // 5) 收敛：写全部 → 删异值 → 逐探针校验"能看到且值正确"（最多 3 轮）
+    const MAX_ROUNDS = 3;
+    let rounds = 0;
+    let removedTotal = 0;
+    let domainReport = [];
+    for (rounds = 1; rounds <= MAX_ROUNDS; rounds += 1) {
+      await writeTargets();
+      removedTotal += await deleteNonTarget();
+      domainReport = [];
+      for (const p of probes) {
+        const list = await xdexReadUserhashVariants(p);
+        const valuesOk = !!list && list.length > 0 && list.every(c => String(c.value || '') === value);
+        domainReport.push({ host: p.host, count: list ? list.length : -1, valuesOk });
+      }
+      if (domainReport.every(d => d.valuesOk)) break;
+      // 无进展（一枚都没删掉且各探针都 ≤1 枚）→ 停，避免空转
+      if (removedTotal === 0 && domainReport.every(d => d.count <= 1)) break;
+    }
+    const ok = domainReport.length > 0 && domainReport.every(d => d.valuesOk);
+    const hit = ((await xdexReadUserhashVariants(probe0)) || [])[0] || null;
+    const result = {
+      ok,
+      value,
+      count: domainReport[0] ? domainReport[0].count : 0,
+      hitDomain: hit ? (hit.domain || '(host-only)') : null,
+      valueMatches: !!(domainReport[0] && domainReport[0].valuesOk),
+      removed: removedTotal,
+      rounds,
+      templateDomain: targets[0] ? (targets[0].domain || '(host-only)') : '(host-only)',
+      via: getJarCookieApi() === 'qwqnt' ? 'qwqnt' : 'jar',
+      domains: domainReport
+    };
+    // 记录"会话已被对齐到该值"（供发送/交还判断，不依赖 cookie 是否 httpOnly）
+    if (result.ok) sessionAlignedValue = value;
+    try {
+      console.log('[xdex] ★ 会话对齐到所选饼干 → ' + (result.ok ? '成功' : '异常') +
+        ' ｜ 探针=' + domainReport.map(d => d.host + ':' + (d.count < 0 ? 'read-fail' : d.count) + (d.valuesOk ? '✓' : '✗')).join(' ') +
+        ' ｜ 清理变体=' + removedTotal + ' ｜ 轮次=' + rounds +
+        ' ｜ 写入作用域=' + result.templateDomain +
+        ' ｜ 快照域数=' + ((snapshot && snapshot.domains) ? snapshot.domains.length : 0));
+    } catch (e) {}
+    return result;
+  } catch (err) {
+    try { console.warn('[xdex] 会话对齐失败：', err && err.message ? err.message : err); } catch (e) {}
+    return { ok: false, reason: 'error', error: err && err.message ? err.message : String(err) };
+  }
+  };
+  // 串行执行：前一次对齐（含清删旧变体）必须结束，后一次才开始，避免交错写入
+  const chained = sessionAlignChain.then(run, run);
+  sessionAlignChain = chained.catch(() => {});
+  return chained;
+}
+// ===== 脚本端（无 cookie 容器接口）：用 document.cookie 做**持有型**对齐 =====
+// 为什么可行：站点鉴权只认 userhash（实测：单写一枚即可读受限版块、可发言），且服务端接受 JS
+// 写入的 cookie。与扩展/QwQNT 的差别只在"清理能力"——document.cookie 处理不了**其它可注册域**
+// 的残留，只能管当前域（.nmbxd1.com / .nmbxd.com）。
+// 复用发送链路原语：探测原作用域（host-only / domain）→ 清两种作用域 → 按原作用域写入 → 读回校验。
+// 整个流程都是同步的（document.cookie 读写不产生异步间隙），因此不会出现"无 userhash 空窗"。
+function alignSessionToCookieViaDocument(cookieValue) {
+  const value = String(cookieValue || '');
+  if (!value) return { ok: false, reason: 'empty', via: 'document' };
+  if (!userhashApexDomain()) return { ok: false, reason: 'not-site', via: 'document' };
+  let installed = null;
+  try {
+    installed = installUserhashCookieForSend(value);
+  } catch (err) {
+    return { ok: false, reason: 'error', error: err && err.message ? err.message : String(err), via: 'document' };
+  }
+  const scopes = (installed && installed.scopes) || {};
+  const usingDomainScope = !!(scopes.apex && scopes.domain !== null && scopes.domain !== undefined);
+  if (!installed.ok) {
+    // 未收敛：把探测前的作用域还原，避免把会话留在错身份上
+    try { restoreUserhashCookieScopes(scopes); } catch (e) {}
+    return { ok: false, reason: 'document-write-failed', via: 'document' };
+  }
+  const values = readAllUserhashCookieValues();
+  const valueMatches = values.length === 1 && String(values[0]) === String(value);
+  if (valueMatches) sessionAlignedValue = value;
+  const hitDomain = usingDomainScope ? scopes.apex : '(host-only)';
+  try {
+    console.log('[xdex] ★ 会话对齐到所选饼干（document.cookie）→ ' + (valueMatches ? '成功' : '异常') +
+      ' ｜ 现有枚数=' + values.length + ' ｜ 写入作用域=' + hitDomain);
+  } catch (e) {}
+  return {
+    ok: valueMatches,
+    count: values.length,
+    hitDomain,
+    templateDomain: hitDomain,
+    valueMatches,
+    removed: 0,
+    rounds: 1,
+    via: 'document'
+  };
+}
+// ===== 载入时自我修复：当前域若不是所选自定义饼干身份，就地补对齐 =====
+// 背景：JS 无法跨注册域写 cookie（nmbxd1.com 与 nmbxd.com 互不可见）。扩展端切换时已"四域同写"，
+// 这里只是兜底（站点重置过 cookie、或对齐曾部分失败）；脚本端跨域做不到，全靠这一步"到哪修哪"。
+// 幂等且便宜：非自定义饼干 / 饼干已删除 / 已对齐 → 读两次 cookie 即返回，不写任何东西。
+// 注意：**不提示刷新**——这次已渲染完的页面属于旧身份，但后续一切导航与发送都已是新身份，
+// 刷新只影响"那一张页面显示什么"，不影响正确性（用户已确认）。
+function ensureSessionAlignedOnLoad() {
+  try {
+    const sel = getCurrentCookie();
+    if (!isCustomCookie(sel)) return null;
+    const want = getCustomCookieValue(sel.name);
+    if (!want) return null;
+    if (isSessionAlignedToCurrentCustomCookie()) return null;
+    return alignSessionToCookie(want);
+  } catch (e) {
+    return null;
+  }
+}
+// 切回站点饼干 / 退出自定义饼干时调用：把会话交还给站点自身。
+// 注意：**不预先清空当前域**——清空后到站点写入之间有"无 userhash"的空窗，期间请求会变成未登录。
+// 当前域由站点 switchTo 覆盖；**其它主域按快照原样还原**（与四域同写对称，避免留下自定义身份）。
+async function releaseSessionAlignment() {
+  const jarApi = getJarCookieApi();
+  if (!jarApi) return { ok: false, reason: 'unsupported' };
+  try {
+    // 与"四域同写"对称：把**其它主域**恢复成对齐之前的样子（当前域交给站点 switchTo 覆盖，
+    // 预清空会制造"无身份空窗"）。没有快照 = 从来没对齐过 → 什么都不动（绝不误删站点自己的身份）。
+    let snapshot = null;
+    try { snapshot = GM_getValue(SESSION_ALIGN_BEFORE_KEY, null); } catch (e) {}
+    if (!snapshot || !Array.isArray(snapshot.domains)) {
+      return { ok: true, skipped: 'no-snapshot' };
+    }
+    const pageHost = location.hostname;
+    const probes = await xdexSessionAlignProbes();
+    const report = [];
+    for (const p of probes) {
+      if (p.host === pageHost) continue;          // 当前域：交给站点 switchTo
+      const before = snapshot.domains.find(d => d.host === p.host);
+      const restore = (before && Array.isArray(before.cookies)) ? before.cookies : [];
+      let wrote = 0;
+      // 先按快照写回原身份（写优先：任何时刻都有身份，不留空窗）
+      for (const c of restore) {
+        try {
+          await jarSetCookie(Object.assign({
+            name: 'userhash',
+            value: String(c.value || ''),
+            domain: c.domain || undefined
+          }, xdexUserhashAttrs(c, null)), p.url);
+          wrote += 1;
+        } catch (e) {}
+      }
+      // 再删掉"不属于快照"的残留（含本次对齐写入的那枚）
+      let removed = 0;
+      const list = await xdexReadUserhashVariants(p);
+      for (const c of (list || [])) {
+        const isRestored = restore.some(rc => String(rc.value || '') === String(c.value || '')
+          && String(rc.domain || '') === String(c.domain || ''));
+        if (isRestored) continue;
+        try { await jarRemoveCookie('userhash', xdexCookieUrlOf(c)); removed += 1; } catch (e) {}
+      }
+      report.push({ host: p.host, wrote, removed });
+    }
+    // 快照用掉即清，下次对齐重新取（保证记录的是"真正的对齐前状态"）
+    try { GM_deleteValue(SESSION_ALIGN_BEFORE_KEY); } catch (e) {}
+    sessionAlignedValue = '';
+    try {
+      console.log('[xdex] ★ 会话交还站点 → 恢复其它域 ' +
+        (report.length ? report.map(r => r.host + '(写' + r.wrote + '/删' + r.removed + ')').join(' ') : '(无可操作域)'));
+    } catch (e) {}
+    return { ok: true, restored: report, alignedValue: snapshot.value || null };
+  } catch (err) {
+    return { ok: false, reason: 'error', error: err && err.message ? err.message : String(err) };
+  }
+}
+// 交还会话后清掉对齐标记（此后 restore() 恢复正常还原语义）
+function clearSessionAlignedMark() {
+  sessionAlignedValue = '';
 }
 // 自定义饼干发送前校验：用该饼干取一次饼干管理页，明确是登录墙就阻止发送。
 // 网络异常时不阻断（交给服务端判定），结果按 10 分钟缓存，避免每次发送都多一次请求。
@@ -7189,9 +8124,20 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
   const signal = controller ? controller.signal : undefined;
   const customSelected = isCustomCookie(selectedCookie);
   let cookieValue = '';
+  // 自定义饼干：先等"会话对齐"落定，再决定发送方式。
+  //   对齐是异步的（枚举/清理/写入若干次 cookie API）；若用户选完饼干立刻发帖，
+  //   发送路径的 jar 临时交换会与对齐**互相覆盖**（交换在 finally 里还原旧值 → 把对齐结果冲掉）。
+  //   等待链结束即可消除这个竞态；对齐本身不会失败到 reject（内部已 catch）。
+  if (customSelected) {
+    try { await sessionAlignChain.catch(() => {}); } catch (e) {}
+  }
+  // 会话已对齐到该饼干时，发送**不再做 jar 临时交换**：会话身份本来就是它，
+  // 交换反而会在结束时还原旧值（且多一轮无谓的 cookie 读写）。
+  let sessionAlreadyAligned = false;
   if (customSelected) {
     cookieValue = getCustomCookieValue(selectedCookie.name);
     if (!cookieValue) throw new Error('自定义饼干内容缺失，请删除后重新导入（已阻止用站点饼干发送）');
+    try { sessionAlreadyAligned = isSessionAlignedToCurrentCustomCookie(); } catch (e) {}
   } else if (selectedCookie && selectedCookie.id) {
     // 站点饼干：解析出它的真实 userhash，发送时显式携带。
     // 不再依赖“服务器会话当前是谁”，从根上避免“界面显示 B、实际用 A 发送”。
@@ -7217,9 +8163,45 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
     console.info('[xdex] 发送使用饼干：', (selectedCookie && (selectedCookie.name || selectedCookie.id)) || '未知',
       '| source:', customSelected ? 'custom' : 'site-export', '| runtime:', runtime.kind);
   } catch (e) {}
+  // 发送前一刻的"会话身份快照"：判断浏览器当前会带出去的是哪一枚 userhash。
+  // 与 send:USE 的 want 值对照，即可判定"显式头身份"与"会话身份"是否一致。
+  try {
+    const _docUH = xdexDbgDocUserhash();
+    let _jarNow = null;
+    try { _jarNow = typeof getJarCookieApi() === 'function' && getJarCookieApi() ? xdexDbgJarBrief(await jarGetAllCookies(location.href), cookieValue) : null; } catch (e) { _jarNow = 'err'; }
+    xdexDbg('send:PRE', {
+      pageHost: location.hostname,
+      docUH: _docUH,
+      jarUserhash: _jarNow,
+      // document.cookie 里能读到的值（HttpOnly 读不到，属预期）
+      docValue: (() => {
+        try {
+          const m = String(document.cookie || '').match(/(?:^|;\s*)userhash=([^;]*)/);
+          return m ? m[1].slice(0, 6) + '..' + m[1].slice(-4) : null;
+        } catch (e) { return null; }
+      })()
+    });
+    // ★ 一句话结论：发送瞬间，会话会带出去的那枚 userhash 是否就是我们所选的身份
+    try {
+      const _want = String(cookieValue || '');
+      const _list = Array.isArray(_jarNow) ? _jarNow : [];
+      const _hit = _list.find(x => x && x.hit === true) || null;
+      const _same = _hit ? (_hit.sameAsWant === true) : null;
+      console.log(
+        '[xdex-dbg] ★ 发送前身份快照 → ' +
+        (_hit ? (_same ? '一致' : '不一致') : '当前 host 无命中') +
+        ' ｜ pageHost=' + location.hostname +
+        ' ｜ 会话可见枚数=' + _list.length +
+        ' ｜ 命中域=' + (_hit ? _hit.d : '-') +
+        ' ｜ 命中值=所选身份?' + (_same === null ? 'unknown' : (_same ? '是' : '否')) +
+        ' ｜ docUH=' + (_docUH && _docUH.count) +
+        ' ｜ 走的是=' + (typeof getJarCookieApi() === 'function' && getJarCookieApi() ? 'jar 替换' : '显式 Cookie/DNR')
+      );
+    } catch (e) {}
+  } catch (e) {}
   xdexDbg('send:USE', { source: customSelected ? 'custom' : 'site-export', runtime: runtime.kind, len: String(cookieValue || '').length, head: String(cookieValue || '').slice(0,6) + '..' + String(cookieValue || '').slice(-4), cookieName: selectedCookie ? abbreviateName(selectedCookie.name || '') : null });
   if (runtime.kind === 'userscript' && typeof GM_xmlhttpRequest === 'function') {
-    // 脚本：显式 Cookie 头，完全不触碰 document.cookie
+    // 脚本：本次 POST 用显式 Cookie 头（不依赖 jar 内容；会话身份由对齐另行写入 jar）
     return new Promise((resolve, reject) => {
       let settled = false;
       const request = GM_xmlhttpRequest({
@@ -7261,6 +8243,11 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
     }
   }
   if (runtime.kind === 'qwqnt') {
+    if (sessionAlreadyAligned) {
+      // 会话身份已是所选饼干：直接发（不要再交换 jar，否则结束时会把旧值还原回来）
+      const res = await fetch(form.action, { method: form.method, body: fd, credentials: 'include', signal });
+      return res.text();
+    }
     if (getJarCookieApi()) {
       // 主进程 cookie 接口可读写 HttpOnly：精确替换后由页面 fetch 发送，发送完按原属性还原
       try {
@@ -7280,6 +8267,11 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
     }
   }
   if (isXDexLimitedExtensionKind(runtime.kind) && getJarCookieApi()) {
+    if (sessionAlreadyAligned) {
+      // 同上：会话已是所选身份，直接发
+      const res = await fetch(form.action, { method: form.method, body: fd, credentials: 'include', signal });
+      return res.text();
+    }
     // 扩展有 chrome.cookies 权限（Firefox 同样提供 chrome.cookies）：用容器接口精确替换（可读写 HttpOnly）
     try {
       return await withJarSwappedUserhash(cookieValue, async () => {
@@ -7656,7 +8648,14 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
 
   // ---- 饼干发送冷却（服务端 15s 限制）----
   // 只有「服务器明确回执成功」才记录计时起点：失败提交不消耗冷却，因此不进入冷却态。
-  // 切换饼干后按各自的起点独立显示；15s 走完提示自动消失。
+  // 计时按**身份（userhash）**而非条目 id：站点那枚与"同一 userhash 的自定义饼干"其实是同一个账号，
+  // 服务端的 15s 也是按账号判的 —— 按条目记会出现"切到另一条目显示 0s、服务器却仍拒绝"的错位。
+  // 口径与二次确认弹窗的使用次数一致（那里的 stats 也按同一形式聚合），避免两处各自表达"身份"而漂移。
+  function cookieIdentityKey(cookie) {
+    if (!cookie) return '';
+    const nm = abbreviateName(String(cookie.name || '')).replace(/ - 0000-00-00 00:00:00$/, '').trim();
+    return nm || String(cookie.id || '');   // 名称为空/异常 → 回退条目 id（退化为按条目计时）
+  }
   const COOKIE_SUBMIT_COOLDOWN_MS = 15000;
   const COOKIE_COOLDOWN_STORE_KEY = 'xdex-cookie-cooldowns';
   const COOKIE_COOLDOWN_TICK_MS = 500;
@@ -7665,8 +8664,8 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
     const store = GM_getValue(COOKIE_COOLDOWN_STORE_KEY, {});
     return store && typeof store === 'object' ? store : {};
   }
-  function setCookieCooldownAt(cookieId, atMs) {
-    const id = String(cookieId || '');
+  function setCookieCooldownAt(identityKey, atMs) {
+    const id = String(identityKey || '');
     if (!id) return;
     const store = getCookieCooldownStore();
     if (Number(atMs) > 0) store[id] = Number(atMs);
@@ -7680,17 +8679,18 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
   }
   function getCookieCooldownRemainMs(cookie) {
     const cur = cookie || getCurrentCookie();
-    if (!cur || !cur.id) return 0;
-    const at = Number(getCookieCooldownStore()[String(cur.id)] || 0);
+    if (!cur) return 0;
+    const at = Number(getCookieCooldownStore()[cookieIdentityKey(cur)] || 0);
     if (!at) return 0;
     const remain = at + COOKIE_SUBMIT_COOLDOWN_MS - Date.now();
     return remain > 0 ? remain : 0;
   }
-  // 提交成功：从此刻开始计时
-  function startCookieCooldown(cookieId) {
-    const id = String(cookieId || (getCurrentCookie() || {}).id || '');
-    if (!id) return;
-    setCookieCooldownAt(id, Date.now());
+  // 提交成功：从此刻开始计时（按身份，站点/自定义同身份共享）
+  function startCookieCooldown(cookie) {
+    const cur = cookie || getCurrentCookie();
+    const key = cookieIdentityKey(cur);
+    if (!key) return;
+    setCookieCooldownAt(key, Date.now());
     renderCookieCooldown();
   }
   // 服务端回执里带「冷却时间[N]s」→ 用它校准剩余（仅在本饼干已有成功计时记录时生效，
@@ -7699,11 +8699,13 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
     const m = String(msg == null ? '' : msg).match(/冷却时间\s*[[［]\s*(\d+)\s*[\]］]/);
     if (!m) return false;
     const cur = getCurrentCookie();
-    if (!cur || !cur.id) return false;
+    if (!cur) return false;
+    const key = cookieIdentityKey(cur);
+    if (!key) return false;
     const store = getCookieCooldownStore();
-    if (!store[String(cur.id)]) return false;
+    if (!store[key]) return false;
     const remainMs = Math.max(0, Number(m[1]) || 0) * 1000;
-    setCookieCooldownAt(cur.id, Date.now() + remainMs - COOKIE_SUBMIT_COOLDOWN_MS);
+    setCookieCooldownAt(key, Date.now() + remainMs - COOKIE_SUBMIT_COOLDOWN_MS);
     renderCookieCooldown();
     return true;
   }
@@ -7965,9 +8967,10 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
       return;
     }
     xdexDbg('switch_cookie:IN', { kind: isCustomCookie(cookie) ? 'custom' : 'site', name: abbreviateName(cookie.name || ''), id: cookie.id });
-    // 自定义饼干：只影响发送链路，绝不触碰站点会话 / document.cookie
+    // 自定义饼干：本地状态 + 把站点会话对齐到该饼干（等价原生 switchTo，且不还原）
     if (isCustomCookie(cookie)) {
-      if (!getCustomCookieValue(cookie.name)) {
+      const customValue = getCustomCookieValue(cookie.name);
+      if (!customValue) {
         if (!silent) toast('该自定义饼干已被删除，请重新导入', 0, { type: 'error' });
         onFail && onFail();
         return;
@@ -7981,16 +8984,51 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
       updateDropdownUI(getCookiesList());
       removeDateString();
       updatePreviewCookieId();
-      if (!silent) toast('已选择自定义饼干 ' + abbreviateName(cookie.name) + '（仅用于发送）');
+      if (!silent) toast('切换成功! 当前饼干为 ' + abbreviateName(cookie.name) + '「自定义」');
       onDone && onDone(cookie);
+      // 自定义饼干 → 站点编号（仅日志）：命中后，后续日志形如 custom:<饼干缩写>→<编号>
+      try { resolveCustomCookieSiteId(customValue).catch(() => null); } catch (e) {}
+      // ★ 会话对齐（异步，不阻塞选择）：
+      //   自定义饼干来自其它账号，站点没有 switchTo 入口，因此由客户端把 userhash 落成该饼干的
+      //   那一枚并**保持**（不还原）。否则会话里会残留上一枚（含"部分请求带旧身份 → 未应用饼干"）。
+      //   扩展/QwQNT 走 cookie 容器接口（能清跨域残留）；脚本端走 document.cookie（只处理当前域）。
+      try {
+        if (typeof alignSessionToCookie === 'function') {
+          alignSessionToCookie(customValue).catch(() => null).then((res) => {
+            try {
+              if (res && res.ok) {
+                // 「会话已切换为该饼干身份」不再弹 toast（控制台已有 ★ 会话对齐到所选饼干 的日志）
+                // if (!silent) toast('会话已切换为该饼干身份', 1000, { queue: false, key: 'cookie-align-ok' });
+              } else if (res && res.reason !== 'unsupported') {
+                if (!silent) toast('会话切换未完全成功（不影响发送）：' + (res.reason || '未知'), 2200, { queue: false, key: 'cookie-align-warn' });
+              }
+              // 对齐后刷新页面内所有依赖会话身份的显示（饼干预览 / 只看饼干标记等）
+              try { updateCurrentCookieDisplay(getCurrentCookie()); updateDropdownUI(getCookiesList()); } catch (e) {}
+            } catch (e) {}
+          });
+        }
+      } catch (e) {}
       return;
     }
     // ★ 选择即回归焦点：不等网络往返，避免换饼期间（网络延迟时）阻塞用户输入
     if (opts.focusBackNow) restorePostTextareaFocus();
     // 必须同源：在 nmbxd.com 页面里请求 nmbxd1.com 的切换接口只会改动另一个域的 cookie
     xdexDbg('switchTo:REQ', { id: cookie.id, name: abbreviateName(cookie.name || ''), origin: location.origin });
-    $.get(`${location.origin}/Member/User/Cookie/switchTo/id/${cookie.id}.html`)
-      .done(()=>{
+    // ★ 从自定义饼干切回站点饼干：**先**交还会话（清掉客户端写入的那枚），**再**让站点 switchTo 写回自己的 cookie。
+    //   两者必须串行——并发会先写后清，把刚拿到的身份删掉，导致会话无 userhash。
+    //   ⚠ 串行化后拿到的可能是**原生 Promise**（release 分支）或 **jQuery Deferred**（直接 switchRequest），
+    //     两者的回调方法不同（.then vs .done/.fail），因此统一收敛成 Promise 再处理——
+    //     早先在这里直接链 .done/.fail 会抛 `runSwitch.done is not a function`，导致切回站点饼干整个中断。
+    const hasJarApi = (typeof getJarCookieApi === 'function') && !!getJarCookieApi();
+    const switchRequest = () => $.get(`${location.origin}/Member/User/Cookie/switchTo/id/${cookie.id}.html`);
+    const runSwitch = (hasJarApi && typeof releaseSessionAlignment === 'function')
+      ? releaseSessionAlignment().then(switchRequest, switchRequest)
+      : switchRequest();
+    // ⚠ 必须用 .then(onOk, onErr) 而不是 .then(onOk).catch(onErr)：
+    //   后者会把 onOk 内部的异常（如 onDone 抛错、UI 更新抛错）也当成"切换失败"，
+    //   从而弹出假失败提示并调用 onFail；jQuery 时代的 .done/.fail 不会这样串。
+    const onSwitchOk = () => {
+      try {
         if (!silent) toast('切换成功! 当前饼干为 '+abbreviateName(cookie.name));
         xdexDbg('LAST_USED:write', { kind: 'site', id: cookie.id, name: abbreviateName(cookie.name || '') });
         GM_setValue('now-cookie',cookie);
@@ -8000,15 +9038,22 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
         updateDropdownUI(getCookiesList());
         removeDateString();
         updatePreviewCookieId();
+        // 已切回站点饼干：清掉对齐标记，让后续 restore() 恢复正常还原语义
+        try { if (typeof clearSessionAlignedMark === 'function') clearSessionAlignedMark(); } catch (e) {}
         // 切换成功后，将焦点移回到 textarea（兜底：即时恢复可能被后续 UI 更新打断）
         setTimeout(() => { restorePostTextareaFocus(); }, 100);
         onDone && onDone(cookie);
-      })
-      .fail(()=>{
-        if (!silent) toast('切换失败，请重试', 0, { type: 'error' });
-        xdexDbg('switchTo:FAIL', { id: cookie.id, name: abbreviateName(cookie.name || '') });
-        onFail && onFail();
-      });
+      } catch (e) {
+        // 切换本身已成功；这里只记录后处理异常，绝不改判为"切换失败"
+        try { console.warn('[xdex] switch_cookie 成功后处理异常（切换本身已成功）：', e && e.message ? e.message : e); } catch (e2) {}
+      }
+    };
+    const onSwitchFail = () => {
+      if (!silent) toast('切换失败，请重试', 0, { type: 'error' });
+      xdexDbg('switchTo:FAIL', { id: cookie.id, name: abbreviateName(cookie.name || '') });
+      onFail && onFail();
+    };
+    Promise.resolve(runSwitch).then(onSwitchOk, onSwitchFail);
   }
   function autoApplyFirstCookieIfNeeded(list, opts = {}) {
       const ids = Object.keys(list || {});
@@ -8064,6 +9109,15 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
         if (!cookieListUnavailableState) {
           try { actualCookieBeforeSync = await getCookieMatchedByCurrentUserhash(); } catch (e) {}
           try { await syncCookieUserhashDigestCache(list); } catch (e) {}
+          // 摘要缓存刚更新 → 重算"当前自定义饼干对应哪个站点编号"（仅日志用；失败无所谓）
+          try {
+            clearCustomCookieSiteIdCache();
+            const curForSiteId = getCurrentCookie();
+            if (isCustomCookie(curForSiteId)) {
+              const rawForSiteId = getCustomCookieValue(curForSiteId.name);
+              if (rawForSiteId) resolveCustomCookieSiteId(rawForSiteId).catch(() => null);
+            }
+          } catch (e) {}
         }
         updateDropdownUI(list);
         if (showToast) {
@@ -9072,11 +10126,19 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
     });
   }
   function getEarlyStartupConfig() {
+    let cfg;
     try {
-      return Object.assign({}, SettingPanel.defaults, GM_getValue(SettingPanel.key, {}));
+      cfg = Object.assign({}, SettingPanel.defaults, GM_getValue(SettingPanel.key, {}));
     } catch (e) {
-      return SettingPanel.defaults;
+      cfg = Object.assign({}, SettingPanel.defaults);
     }
+    // 未授权 → 对应功能不加载（**只影响生效，不改用户设置值**；重新授权后按原值恢复）
+    try {
+      if (!hasConsent('updateCheck')) cfg.enableUpdateCheck = false;
+      if (!hasConsent('externalImage')) cfg.enableExternalImagePreview = false;
+      if (!hasConsent('searchService')) cfg.searchServiceBy4sY = false;
+    } catch (e) {}
+    return cfg;
   }
   function collapseEarlyStartupBlocks(root, cfg) {
     if (!cfg || !cfg.hideEmptyTitleEmail || typeof Utils === 'undefined' || typeof Utils.collapse !== 'function') return;
@@ -11062,8 +12124,14 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
       }
       // Phase3-3：刷新按钮旁路（显示/overlay/分页监听与 loadNext 主路径分离）
       function getSeamlessBottomPagination() {
-        const allPaginations = document.querySelectorAll('ul.uk-pagination');
-        return allPaginations.length ? allPaginations[allPaginations.length - 1] : null;
+        // ⚠ 必须排除浮窗内的分页条：引用浮窗（.qp-overlay-quote / .qp-quote）与原生引用浮窗
+        //   （#h-ref-view）会渲染"被引用的串"的内容，其中可能自带 uk-pagination。
+        //   不排除就会取到浮窗那条 —— 实测症状：末页且浮窗打开时被判成"非末页"，
+        //   F5 退回整页刷新、按钮也一直不出现。
+        const EXCLUDE = '.qp-overlay-quote, .qp-overlay, .qp-quote, #h-ref-view';
+        const all = Array.from(document.querySelectorAll('ul.uk-pagination'))
+          .filter((p) => !(p.closest && p.closest(EXCLUDE)));
+        return all.length ? all[all.length - 1] : null;
       }
       function updateSeamlessRefreshBtnDisplay(btn, pag) {
         if (!btn) return;
@@ -11124,7 +12192,87 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
             console.warn('刷新按钮触发失败:', e);
           }
         });
+        bindF5ToSeamlessRefresh();
         return btn;
+      }
+      // 判定"是否末页"：只看底部翻页条里有没有"下一页"链接。
+      // ⚠ 不能用按钮的 display 判定——浮窗打开时按钮会被隐藏，而 F5 仍需接管。
+      function isSeamlessThreadLastPage() {
+        try {
+          const pag = getSeamlessBottomPagination();
+          if (!pag) return false;                          // 无翻页条 → 不接管（非串内页/未知）
+          return !pag.querySelector('li:last-child a');     // 末页 = 没有下一页链接
+        } catch (e) { return false; }
+      }
+      function bindF5ToSeamlessRefresh() {
+        if (bindF5ToSeamlessRefresh.__bound) return;
+        bindF5ToSeamlessRefresh.__bound = true;
+        document.addEventListener('keydown', (e) => {
+          if (e.key !== 'F5' && e.keyCode !== 116) return;
+          if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+          // ★ 只在 nmbxd 站点（nmbxd1.com / nmbxd.com 及其子域）做「末页局部刷新」接管。
+          //   非 nmbxd 站点（野生搜索酱、第三方站、@match 之外的注入环境）一律走**默认整页刷新**，
+          //   理由：那里没有"串内末页"语义，接管局部刷新只会让用户失去正常的刷新行为。
+          //   xdexApexOfHost 对非本站返回 ''，是全局唯一的"是否 nmbxd 站点"判据，勿另写域名比较。
+          //
+          //   ⚠ 非本站**不能只是 return**：QwQNT(Electron) 没有浏览器默认的 F5 刷新行为，
+          //   直接 return 会让搜索页按 F5 完全无反应（用户实测：只有 Ctrl+F5 能刷新）。
+          //   兜底分两处、且只承担其一，避免与宿主重复刷新：
+          //     · QwQNT：宿主 main 的 before-input-event 已对「非 nmbxd 站点」统一 reload，
+          //       这里**必须放行**（不 preventDefault、不 reload），否则同一次 F5 会刷两遍。
+          //     · 浏览器/扩展端：浏览器自带 F5，同样放行即可。
+          if (!xdexApexOfHost(location.hostname)) return;
+          try {
+            const t = e.target;
+            const tag = t && t.tagName ? t.tagName.toLowerCase() : '';
+            // 浮窗优先于"输入中"判定：拓展引用浮窗（.qp-overlay-quote）里带 qp-reply-form
+            // （含 textarea[name="content"]），在浮窗里按 F5 时 target 落在该 textarea，
+            // 若仍按"输入中"返回，就会被判成不接管 → 实测症状：浮窗打开后 F5 变成整页刷新。
+            // 口径：只要焦点在浮窗内，就按"浮窗态"处理（走末页判定），不因输入框而放弃。
+            const inOverlay = (() => {
+              try {
+                const el = t && t.nodeType === 3 ? t.parentElement : t;
+                return !!(el && el.closest && el.closest('.qp-overlay, .qp-overlay-quote, #h-ref-view'));
+              } catch (err) { return false; }
+            })();
+            const isEditable = !inOverlay && !!(
+              tag === 'input' || tag === 'textarea' || tag === 'select' || (t && t.isContentEditable)
+            );
+            // QwQNT 端：主进程已不再处理**普通** F5（只保留 Ctrl/Cmd+F5 强制热载），
+            // 而 Electron 没有浏览器默认的 F5 刷新 → 由页面补一次整页重载，
+            // 保留"刷新页面加载最新脚本改动"的热载语义。
+            // 扩展 / 用户脚本端不这么做：浏览器自带 F5，不接管即保持原生行为。
+            const reloadForQwqnt = () => {
+              try {
+                const kind = (typeof getXDexRuntimeInfo === 'function') ? getXDexRuntimeInfo().kind : '';
+                if (kind !== 'qwqnt') return false;
+                e.preventDefault();
+                e.stopPropagation();
+                if (!bindF5ToSeamlessRefresh.__reloading) {
+                  bindF5ToSeamlessRefresh.__reloading = true;
+                  location.reload();
+                }
+                return true;
+              } catch (err) { return false; }
+            };
+            // 输入中：不接管局部刷新（避免打断输入），但热载语义必须保留
+            if (isEditable) { reloadForQwqnt(); return; }
+            // 仅串内末页接管；浮窗打开也算（按钮此时被隐藏，故必须独立判定末页）
+            if (!isSeamlessThreadLastPage()) { reloadForQwqnt(); return; }
+            const btn = document.getElementById('seamless-refresh-btn');
+            if (!btn) { reloadForQwqnt(); return; }
+            const style = window.getComputedStyle(btn);
+            if (style.visibility === 'hidden') { reloadForQwqnt(); return; }
+            // 节流：按钮点击链本身**不防重入**（refreshRepliesAndCheckNext 每次都发起 fetch），
+            // 连按 F5 会造成重复请求。按住过久被系统连发的 F5 同样被这里吸收。
+            const now = Date.now();
+            if (now - (bindF5ToSeamlessRefresh.__lastAt || 0) < 1200) { e.preventDefault(); e.stopPropagation(); return; }
+            bindF5ToSeamlessRefresh.__lastAt = now;
+            e.preventDefault();
+            e.stopPropagation();
+            btn.click();                                     // 与单击按钮完全等价
+          } catch (err) {}
+        }, true);
       }
       function observeSeamlessRefreshOverlays(btn) {
         const overlays = [document.querySelector('.qp-overlay'), document.querySelector('.qp-overlay-quote')];
@@ -11948,9 +13096,14 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
             noteLoadEnd(k);
             scheduleProcessQueue();
           };
-          img.addEventListener('load', finish, { once: true });
-          img.addEventListener('error', finish, { once: true });
-          load(img, hdSrc);
+          // 槽位覆盖**整条加载链**（含退避重试）：由 load() 在链结束时回调归还，而不是在第一个
+          // load/error 事件就归还——否则重试会在 MAX_CONCURRENT 预算之外并发，弱网下把带宽打满。
+          try {
+            load(img, hdSrc, { onSettled: finish });
+          } catch (e) {
+            // load() 同步抛错（理论上不该发生）也必须归还槽位，否则会永久占用
+            finish();
+          }
           if (img.dataset.xdexHdLoaded === '1' || img.dataset.xdexHdLoading !== '1') finish();
           started = true;
           break;
@@ -11989,29 +13142,237 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
         io.observe(img);
       });
     }
-    function load(img, hdUrl) {
+    // 原图加载的重试策略：失败不再"一次即弃"（弱网/图床中途断连时会把能加载出来的图误判为坏图）。
+    //   · 失败按 HD_RETRY_DELAYS 退避重试，重试 URL 带 xdexHdRetry 参数强制新请求（同一 URL 重复赋值可能命中失败结果）；
+    //   · 全部失败才回退缩略图，且**不置** xdexHdLoaded —— 否则回退后缩略图的 load 会被当成原图成功，该图本次会话永不重试；
+    //   · 失败后进入冷却，避免滚动热路径反复重试同一张坏图。
+    const HD_RETRY_DELAYS = [800, 2000];
+    // ★ 刻意**没有**"单次尝试超时"（看门狗）。
+    //   历史缺陷：曾设 30s，结果大图在慢网络下（3MB @ 20KB/s ≈ 150s）会在传到一半时被判成失败，
+    //   而重试会换新 URL **从头下载**（<img> 无法续传）→ 进度全丢 → 三次都下不完 → 永远退回缩略图，
+    //   用户看到的就是"一直在缓慢加载，却始终好不了"。
+    //   <img> 没有进度事件，客户端无法区分"慢但在收数据"与"真的卡住"，任何墙钟阈值都会误杀慢下载。
+    //   因此这里只依赖浏览器自己派发的 error（连接被重置 / 404 / 解码失败 / 网络栈自身超时）来触发重试。
+    const HD_RETRY_COOLDOWN_MS = 30000;
+    const hdFailedCooldown = new WeakMap(); // img → 冷却截止时间戳
+    // 某张图"已在加载中"时，后来者（如调度器）无法再启动一条链，但**仍然需要**在链结束时收到通知，
+    // 否则它的槽位会永久占用（activeLoads 只增不减 → 累积到 MAX_CONCURRENT 后懒加载彻底停摆）。
+    const hdSettleWaiters = new WeakMap();  // img → [onSettled, ...]
+    function flushHdSettleWaiters(img, ok) {
+      const arr = hdSettleWaiters.get(img);
+      if (!arr || !arr.length) return;
+      hdSettleWaiters.delete(img);
+      arr.forEach((fn) => { try { fn(ok); } catch (e) {} });
+    }
+    function withHdRetryBuster(url, attempt) {
+      return url + (url.includes('?') ? '&' : '?') + 'xdexHdRetry=' + attempt;
+    }
+    // ★ 缩略图自身加载完成时，把 width 属性校正为它的**真实**宽度。
+    //   起因：缩略图首次请求失败时，浏览器会用错误占位图（naturalWidth 通常为极小值，
+    //   如 16）参与布局，站点写入的 width/height 属性也随之固定成那个错误尺寸；
+    //   之后缩略图（或原图）加载成功，属性却没人再更新 → 图片以"占位图大小"渲染
+    //   （用户实测：未激活状态下图片变成一条很窄的竖条）。
+    //   这里在每次 <img> load 时校验：只有**属性与当前 naturalWidth 不一致**才写回，
+    //   且必须排除"仍在显示占位图"的情形（naturalWidth 过小视为无效，直接删属性交给浏览器）。
+    const XDEX_IMG_MIN_VALID_W = 32;   // 小于此宽度视为占位图/坏图，不写属性
+    function syncThumbWidthAttr(img) {
+      if (!img || img.tagName !== 'IMG') return;
+      const nw = img.naturalWidth | 0;
+      const nh = img.naturalHeight | 0;
+      if (!(nw > 0 && nh > 0)) return;
+      // 明显是占位图（极窄或极扁）→ 删属性，让浏览器按真实比例渲染
+      if (nw < XDEX_IMG_MIN_VALID_W || nh < 4) {
+        try { img.removeAttribute('width'); img.removeAttribute('height'); } catch (e) {}
+        return;
+      }
+      // 已激活的原图尺寸由原图路径负责，这里只处理"非激活 = 缩略图"的状态
+      if (img.dataset.xdexHdLoaded === '1') return;
+      if (img.getAttribute('width') !== String(nw)) {
+        img.setAttribute('width', String(nw));
+        if (img.hasAttribute('height')) img.removeAttribute('height');
+      }
+    }
+    // 全局一次性委托：捕获阶段监听所有图片 load/error（浮窗与页面共用）
+    function installImageWidthAttrFix() {
+      if (installImageWidthAttrFix.__installed) return;
+      installImageWidthAttrFix.__installed = true;
+      const handler = (e) => {
+        const t = e && e.target;
+        if (!t || t.tagName !== 'IMG') return;
+        if (e.type === 'load') syncThumbWidthAttr(t);
+        // 失败时属性可能已被浏览器写成占位尺寸，删掉让它按下次加载的真实尺寸渲染
+        else { try { t.removeAttribute('width'); t.removeAttribute('height'); } catch (err) {} }
+      };
+      document.addEventListener('load', handler, true);
+      document.addEventListener('error', handler, true);
+    }
+    // 把 <img> 的 width/height **属性**恢复成缩略图尺寸。
+    // 失败回退时必须调用：属性决定非激活渲染尺寸，属性停在原图尺寸而 src 是缩略图会被拉伸。
+    // 尺寸来源：缩略图地址的游离 Image（浏览器缓存命中，通常同步可用）；取不到就删属性交给浏览器。
+    function restoreThumbSizeAttrs(img) {
+      const thumbSrc = img && img.dataset ? img.dataset.xdexThumbSrc : '';
+      if (!img || !thumbSrc) return;
+      // 与"原图就绪"路径保持同一写法：只写 width、删掉 height，
+      // 让浏览器按缩略图固有宽高比推算高度（写死两个属性会在被 max-width 压缩时变形）。
+      const apply = (w) => {
+        if (!(w > 0)) return;
+        if (img.getAttribute('width') !== String(w)) img.setAttribute('width', String(w));
+        if (img.hasAttribute('height')) img.removeAttribute('height');
+      };
+      try {
+        const probe = new Image();
+        probe.onload = () => apply(probe.naturalWidth | 0);
+        probe.onerror = () => {
+          // 拿不到缩略图尺寸：删掉属性，让浏览器按图片自身比例渲染（优于保留错误的原图尺寸）
+          try { img.removeAttribute('width'); img.removeAttribute('height'); } catch (e) {}
+        };
+        probe.src = thumbSrc;
+        if (probe.complete && probe.naturalWidth > 0) apply(probe.naturalWidth | 0);
+      } catch (e) {}
+    }
+    function startHdAttempt(img, hdUrl, attempt, onSettled, baseHdUrl) {
+      const rawHdUrl = baseHdUrl || hdUrl;   // 重试参数始终基于原始地址构造，避免 ?xdexHdRetry=1&xdexHdRetry=2 累积
+      const thumbSrc = img.dataset.xdexThumbSrc || '';
+      img.dataset.xdexHdLoading = '1';
+      let settled = false;
+      // 整条链（可能含多次退避重试）结束才清 xdexHdLoading / 通知调度器归还槽位。
+      // 退避期间必须保持 loading：否则 enqueue/observe 的判据看到"未加载"，会再入队开出第二条并行链。
+      const settleChain = (ok) => {
+        delete img.dataset.xdexHdLoading;
+        if (ok) {
+          img.dataset.xdexHdLoaded = '1';
+          hdFailedCooldown.delete(img);
+        } else {
+          hdFailedCooldown.set(img, nowTs() + HD_RETRY_COOLDOWN_MS);
+          if (thumbSrc) {
+            img.src = thumbSrc;
+            // ★ 回退缩略图时，width/height 属性也要回到缩略图尺寸：
+            //   否则原图尺寸属性 + 缩略图 src 会被拉伸放大（属性决定渲染尺寸）。
+            //   prepare() 在首次接触该图时记录过缩略图地址，缩略图尺寸以该地址的图片为准。
+            try { restoreThumbSizeAttrs(img); } catch (e) {}
+          }
+        }
+        if (typeof onSettled === 'function') { try { onSettled(ok); } catch (e) {} }
+        // 唤醒"等这条链结束"的后来者（它们的槽位也要归还）
+        flushHdSettleWaiters(img, ok);
+      };
+      const finishAttempt = (ok) => {
+        if (settled) return;
+        settled = true;
+        if (probe) { try { probe.onload = null; probe.onerror = null; } catch (e) {} }
+        if (ok) { settleChain(true); return; }
+        const nextDelay = HD_RETRY_DELAYS[attempt];
+        if (nextDelay == null) { settleChain(false); return; }
+        setTimeout(() => {
+          if (!img || !img.isConnected) { settleChain(false); return; }
+          startHdAttempt(img, withHdRetryBuster(rawHdUrl, attempt + 1), attempt + 1, onSettled, rawHdUrl);
+        }, nextDelay);
+      };
+      // ★ 先把原图**预载到游离的 Image()**，下载成功后才替换活元素的 src。
+      //   直接给活元素换 src 时浏览器会"边下边画"：弱网/图床中途抖断时，用户先看到半条图像，
+      //   失败后再重试又从零开始（截图里的"半条图 + 大片空白"正是这个）。
+      //   预载把"下载 / 重试 / 失败"全放在游离元素上——活元素在整个过程中**继续显示缩略图**，
+      //   只有拿到完整可解码的原图后才切换（命中缓存，近乎瞬时）。
+      //   代价：慢网络下原图出现更晚（但看到的是干净的缩略图，而不是半张破图）。
+      let probe = null;
+      try {
+        if (typeof Image === 'function') probe = new Image();
+      } catch (e) { probe = null; }
+      if (probe) {
+        probe.onload = () => {
+          try { img.src = hdUrl; } catch (e) {}
+          // ★ 必须把原图真实尺寸写回 <img> 的 width/height **HTML 属性**：
+          //   站点给缩略图写的是 width/height 属性（缩略图尺寸），它优先于图片自身像素决定渲染尺寸。
+          //   只换 src 而不改属性时，原图仍按缩略图尺寸渲染 —— 实测 1200×900 的原图被
+          //   锁在 120×90（用户实测："很多图片都被固定到了缩略图未激活的宽度"）。
+          //   另外 applyResizeForRotation 也读 img.width（属性值）算旋转偏移，不同步会连带错位。
+          //   在 probe.onload 里写：此时原图已解码，naturalWidth/Height 必定是原图尺寸。
+          try {
+            const nw = probe.naturalWidth | 0;
+            if (nw > 0) {
+              // ★ 只写 width 属性、删掉 height 属性 —— 这是唯一稳定的写法：
+              //   · 站点给缩略图写的 width/height 属性会**锁死**渲染尺寸（属性优先于图片像素），
+              //     不更新就连 1200×900 的原图也只显示 120×90（用户实测的"固定到缩略图宽度"）。
+              //   · 但两个属性都写死会拉伸变形：站点用 max-width:100% 压宽，高度不跟着变，
+              //     实测 1200×900 在 600 宽容器里渲染成 600×900（比例 0.667 ✗）。
+              //   · 改加 height:auto 也不行：applyImageSize / 取消激活都会写 img.style.height
+              //     （内联样式），会把 height:auto 覆盖掉，比例又坏掉。
+              //   · 删掉 height 属性后，浏览器按图片**固有宽高比**自动推高度，
+              //     配合站点 max-width:100% 正好等比缩放（600×450，比例 1.333 ✓），
+              //     且不受任何内联 style.height 影响。实测三种时机均稳定。
+              if (img.getAttribute('width') !== String(nw)) {
+                img.setAttribute('width', String(nw));
+              }
+              if (img.hasAttribute('height')) {
+                img.removeAttribute('height');
+              }
+            }
+          } catch (e) {}
+          finishAttempt(true);
+          // ★ 原图到位后必须重算"激活态"尺寸：
+          //   handleActiveImageBox 用的是 img.naturalWidth/Height，若激活发生在原图就绪**之前**，
+          //   当时读到的是缩略图尺寸，__sizeCache 会被永久固定成缩略图大小 ——
+          //   之后即使原图加载完成，再次激活仍然是缩略图大小（用户实测复现）。
+          //   这里在原图就绪时，若该图正处于激活态，强制重算一次。
+          try {
+            const box = img.closest && img.closest('.h-threads-img-box');
+            if (box && box.classList.contains('h-active') && typeof handleImageLayout !== 'undefined' && handleImageLayout && typeof handleImageLayout.handleActiveImageBox === 'function') {
+              // 尺寸来源已变（缩略图 → 原图），必须丢弃旧缓存
+              delete box.__sizeCache;
+              delete box.__maxWidth;
+              handleImageLayout.handleActiveImageBox(box, true);
+            }
+          } catch (e) {}
+        };
+        probe.onerror = () => finishAttempt(false);
+      } else {
+        // 极端环境没有 Image()：退回旧行为（直接换 src，接受"边下边画"）
+        const onLoad = () => finishAttempt(true);
+        const onError = () => finishAttempt(false);
+        img.addEventListener('load', onLoad);
+        img.addEventListener('error', onError);
+      }
+      // 注意：不设超时（见 HD_ENABLE_ATTEMPT_TIMEOUT 的说明）——慢下载必须允许它下完
+      if (probe) probe.src = hdUrl;
+      else img.src = hdUrl;
+    }
+    function load(img, hdUrl, options) {
       if (!img) return;
       const finalHdUrl = prepare(img, hdUrl);
       if (!finalHdUrl) return;
-      if ((img.currentSrc || img.src) === finalHdUrl) {
-        img.dataset.xdexHdLoaded = '1';
-        delete img.dataset.xdexHdLoading;
+      // ⓪ 已完成：直接返回。
+      //    注意不能靠"src === 干净原图地址"来判断是否已加载 —— 重试成功的图，其 src 会是
+      //    带 ?xdexHdRetry=N 的地址（缓存键不同），字符串比较不相等，于是会被当成"还没加载"
+      //    而**重新完整下载一次**（点击/再次入队时都会发生）。
+      if (img.dataset.xdexHdLoaded === '1') return;
+      // ① 已在加载中：**必须先判**。
+      //    否则会掉进下面的"src 已是原图"分支——因为链在发起请求前就把 src 设成了原图地址，
+      //    于是被误判为"已加载完成"，提前置 xdexHdLoaded 并清掉 loading：
+      //    一旦那次请求其实失败，图就永久停留在缩略图（旧 bug 的同类）。
+      //    这里只登记结算回调（调用方的槽位仍要归还），不重复启动。
+      if (img.dataset.xdexHdLoading === '1') {
+        if (options && typeof options.onSettled === 'function') {
+          const arr = hdSettleWaiters.get(img);
+          if (arr) arr.push(options.onSettled);
+          else hdSettleWaiters.set(img, [options.onSettled]);
+        }
         return;
       }
-      if (img.dataset.xdexHdLoading === '1') return;
-      img.dataset.xdexHdLoading = '1';
-      const thumbSrc = img.dataset.xdexThumbSrc || '';
-      const onLoad = () => {
-        img.dataset.xdexHdLoaded = '1';
-        delete img.dataset.xdexHdLoading;
-      };
-      const onError = () => {
-        delete img.dataset.xdexHdLoading;
-        if (thumbSrc && (img.currentSrc || img.src) === finalHdUrl) img.src = thumbSrc;
-      };
-      img.addEventListener('load', onLoad, { once: true });
-      img.addEventListener('error', onError, { once: true });
-      img.src = finalHdUrl;
+      // ② 确实已是原图且**真的解码完成**才算加载好（不能只看 src 字符串）
+      if ((img.currentSrc || img.src) === finalHdUrl) {
+        if (img.complete && (img.naturalWidth | 0) > 0) {
+          img.dataset.xdexHdLoaded = '1';
+          return;
+        }
+        // ③ src 已是该地址但未完成、且没有在途链：同 URL 重复赋值不会重新请求，强制一次新请求
+        startHdAttempt(img, withHdRetryBuster(finalHdUrl, 1), 0, options && options.onSettled, finalHdUrl);
+        return;
+      }
+      // 刚失败过的图在冷却期内不再**自动**重试（滚动热路径会反复入队同一批图）；
+      // 用户显式点击（options.force）不受冷却限制——否则点了没反应。
+      const forced = !!(options && options.force);
+      if (!forced && (hdFailedCooldown.get(img) || 0) > nowTs()) return;
+      startHdAttempt(img, finalHdUrl, 0, options && options.onSettled);
     }
     function getStats() {
       return {
@@ -12087,6 +13448,11 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
     return !!(node && node.closest && node.closest('#sp_panel'));
   }
   function enableHDImageAndLayoutFix(root = document) {
+    // ★ 先挂全局图片 load/error 委托（幂等）：
+    //   缩略图"先失败（错误占位图）→ 后成功"时，width/height 属性会停留在占位尺寸，
+    //   必须在每次 load 时校正，否则未激活图片会以占位图大小渲染（用户实测的窄竖条）。
+    //   放在早退判断之前：即使 document 已处理过，也要确保监听已安装。
+    try { installImageWidthAttrFix(); } catch (e) {}
     return startupPerfDebug.measure('enableHDImageAndLayoutFix', () => {
     if (isSettingsPanelImageEnhancementRoot(root)) return;
     const isDocumentRoot = root === document;
@@ -12570,9 +13936,16 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
           // 无容器时，兜底用视口宽度
           maxWidth = Math.min(window.innerWidth - 240, 1200);
         }
-          // 如果最大宽度变化或首次计算，重新预计算所有旋转角度的尺寸
-          if (!imgBox.__sizeCache || shouldForceRecalculate || imgBox.__maxWidth !== maxWidth) {
+          // ★ 缓存必须与"尺寸来源"绑定：缓存里存的是**哪张图**（img.src）的尺寸。
+          //   否则：先以缩略图激活（缓存 300×150）→ 原图就绪（src 变了）→ 再次激活时
+          //   __maxWidth 未变且未 force → 直接复用缩略图缓存，表现为"打开过原图的图仍是缩略尺寸"。
+          //   实测：img.src 换图后**同步读 naturalWidth 仍是旧值**，只有下一帧才更新
+          //   （本函数整体跑在 rAF 里，因此这里读到的 naturalWidth 是准确的）。
+          const sizeSourceKey = String(img.currentSrc || img.src || '');
+          const sourceChanged = imgBox.__sizeSource !== sizeSourceKey;
+          if (!imgBox.__sizeCache || shouldForceRecalculate || imgBox.__maxWidth !== maxWidth || sourceChanged) {
             imgBox.__maxWidth = maxWidth;
+            imgBox.__sizeSource = sizeSourceKey;
             imgBox.__sizeCache = this.precalculateImageSizes(naturalWidth, naturalHeight, maxWidth);
           }
           // 获取当前旋转索引
@@ -12674,8 +14047,12 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
               aHeight: anchor.style.height || '',
               imgWidth: img.style.width || '',
               imgHeight: img.style.height || '',
-              imgNaturalWidth: img.width || 0,
-              imgNaturalHeight: img.height || 0
+              // ★ 记 width/height **属性**（站点按它决定非激活渲染尺寸）。
+              //   这里必须区分两种状态：原图已就绪时要记原图尺寸，否则收起后会把属性写回
+              //   缩略图尺寸（site 的属性是缩略图值），表现为"加载完成后宽度又变回缩略图宽"。
+              //   img.width 读的就是属性值，用 naturalWidth（原图已加载时即原图尺寸）更可靠。
+              imgNaturalWidth: (img.dataset.xdexHdLoaded === '1' ? (img.naturalWidth | 0) : 0) || img.width || 0,
+              imgNaturalHeight: (img.dataset.xdexHdLoaded === '1' ? (img.naturalHeight | 0) : 0) || img.height || 0
             };
           }
           const shouldOpen = !box.classList.contains('h-active');
@@ -12688,14 +14065,21 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
             if (shouldOpen) {
               // 展开
               box.classList.add('h-active');
-              hdImageLazyLoader.load(img, anchor.href);
+              // ★ 若原图此前已成功加载过（xdexHdLoaded==='1'），收起时 src 会被回退成缩略图，
+              //   而 load() 的 ⓪ 步见到该标记会**直接 return**，不会把 src 切回原图 ——
+              //   于是 handleActiveImageBox 读到的是缩略图 naturalWidth，
+              //   表现为"已经用大图尺寸打开过的图，再次点开是缩略图尺寸"。
+              //   这里在计算尺寸之前先把 src 恢复成原图（命中缓存，近乎瞬时）。
+              try {
+                const knownHd = img.dataset.xdexHdSrc;
+                if (img.dataset.xdexHdLoaded === '1' && knownHd && (img.currentSrc || img.src) !== knownHd) {
+                  img.src = knownHd;
+                }
+              } catch (e) {}
+              hdImageLazyLoader.load(img, anchor.href, { force: true });
               img.dataset.rotateIndex = '0'; // 重置旋转索引
-              // ★ 新增：加载失败兜底
-              img.onerror = () => {
-                console.warn('[图片加载失败，回退到缩略图]', img.src);
-                const fallback = img.dataset.xdexThumbSrc || img.getAttribute('data-src') || anchor.href;
-                img.src = fallback;
-              };
+              // 失败回退由 hdImageLazyLoader 统一处理（含退避重试），这里不再另挂 onerror——
+              // 双份回退会重复赋值同一地址，缩略图也失败时还会形成 error→赋值 的无限重试风暴。
               // 触发布局计算
               handleImageLayout.handleActiveImageBox(box);
             } else {
@@ -12711,11 +14095,16 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
                 anchor.style.height = initial.aHeight || '';
                 img.style.width = initial.imgWidth || '';
                 img.style.height = initial.imgHeight || '';
-                if (!initial.imgWidth && initial.imgNaturalWidth) {
-                  img.width = initial.imgNaturalWidth;
-                }
-                if (!initial.imgHeight && initial.imgNaturalHeight) {
-                  img.height = initial.imgNaturalHeight;
+                // ★ 原图已加载时不要把属性写回缩略图尺寸：
+                //   否则每"展开→收起"一次就把 width/height 属性重新锁成缩略图值，
+                //   与 probe.onload 的原图尺寸同步互相打架（用户实测：加载完成后宽度仍是缩略图宽）。
+                if (img.dataset.xdexHdLoaded !== '1') {
+                  if (!initial.imgWidth && initial.imgNaturalWidth) {
+                    img.width = initial.imgNaturalWidth;
+                  }
+                  if (!initial.imgHeight && initial.imgNaturalHeight) {
+                    img.height = initial.imgNaturalHeight;
+                  }
                 }
               }
               // 触发布局恢复
@@ -13017,7 +14406,7 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
         clickCountMap.set(this, count);
         if (count % 2 === 1) {
           box.classList.add('h-active');
-          hdImageLazyLoader.load(img, this.href);
+          hdImageLazyLoader.load(img, this.href, { force: true });
           updatePreviewImageLayout(box);
         } else {
           box.classList.remove('h-active');
@@ -13028,6 +14417,12 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
           const ds = img.getAttribute('data-src');
           if (ds) img.src = ds;
           else if (img.dataset.xdexThumbSrc) img.src = img.dataset.xdexThumbSrc;
+          // ★ 回退到缩略图后必须清掉"原图已加载"标记：
+          //   load() 的 ⓪ 步会在 xdexHdLoaded === '1' 时**直接 return**，不会把 src 切回原图。
+          //   若这里只改 src、不清标记，下一次点击激活会带着缩略图 src 进入
+          //   handleActiveImageBox（naturalWidth 是缩略图尺寸）→ 永远以缩略图大小激活。
+          //   实测症状："已经用大图尺寸打开过的图，再次点开是缩略图尺寸"。
+          delete img.dataset.xdexHdLoaded;
           updatePreviewImageLayout(box);
         }
       });
@@ -13072,7 +14467,7 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
       if (!img || !imgA) return;
       if (!box.classList.contains('h-active')) {
         box.classList.add('h-active');
-        hdImageLazyLoader.load(img, imgA.getAttribute('href') || img.src || '');
+        hdImageLazyLoader.load(img, imgA.getAttribute('href') || img.src || '', { force: true });
       }
       const current = Number.parseInt(img.dataset.rotateIndex || '0', 10) || 0;
       const next = (current + delta + rotateArray.length) % rotateArray.length;
@@ -13180,11 +14575,46 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
         }
         .qp-stack {
           position: fixed;
-          top: 55%; /* 下移一点 */
+          /* ★ 上沿**与回复浮窗（.qp-overlay > .qp-stack）完全一致**，用同一套算法。
+
+             回复浮窗的原始实现（getReplyPanelDefaults / getReplyPanelDefaultTop）：
+               REPLY_PANEL_MIN_HEIGHT         = 280
+               REPLY_PANEL_MAX_VH             = 0.8
+               REPLY_PANEL_DEFAULT_TOP_RATIO  = 0.28
+               maxH   = max(280, min(100vh*0.8, 100vh-40))
+               h      = max(280, min(round(100vh*0.32), maxH))
+               top    = clamp(round((100vh - h) * 0.28), 8, 100vh - h - 8)
+
+             引用浮窗是纯 CSS，把上面两步落成等价 calc：
+               --qp-pad-h: clamp(280px, 32vh, min(80vh, 100vh - 40px))   // 即 h
+               top: calc(28vh - 0.28 * var(--qp-pad-h))                  // 即 (vh-h)*0.28
+             推导：(vh - h) * 0.28 = 0.28vh - 0.28h，用 28vh 书写避免小数百分号。
+             实测 900 视口：上沿 171px，与回复浮窗**完全相同**（此前用固定 22vh = 198px，低 27px）。
+
+             ⚠ 这个 var 只用于**算上沿**，不是面板高度：
+               引用浮窗的高度仍固定 73vh（见下面 height）。曾把高度也换成同一个 clamp(32vh)，
+               结果面板从 657px 掉到 288px、长引用被压死 → 用户报告"高度坍缩"。
+               两个浮窗的**内容模型不同**：
+                 · 回复浮窗高度贴合内容（输入框+预览，小是正常的，open 后 auto-fit）；
+                 · 引用浮窗要展示任意长度引用正文，高度必须够大。
+               所以只共享"上沿算法"，不共享"高度算法"。
+
+             历史（勿回退）：top:55%+80vh 底边贴屏、拖拽带被遮罩吃掉；
+                           top:50%+translate(-50%,-50%) 80vh 时上沿仅 10vh 贴顶。 */
+          --qp-pad-h: clamp(280px, 32vh, min(80vh, 100vh - 40px));
+          top: calc(28vh - 0.28 * var(--qp-pad-h));
           left: 50%;
-          transform: translate(-50%, -50%);
-          width: min(90vw, 820px);
-          height: 80vh;
+          /* 只保留水平居中；垂直方向由上沿 calc 决定，不能再加 -50%Y。 */
+          transform: translateX(-50%);
+          /* ★ 最大宽度放宽到原两倍（820 → 1640）：宽屏下多图/长表格不再被 820px 掐住；
+             仍受 90vw 约束，窄窗口表现为跟随视口。 */
+          width: min(90vw, 1640px);
+          /* ⚠ 不能用 height:auto：内部的 .qp-quote 是 height:100% / position:absolute，
+             百分比高度需要父元素有确定高度，父元素若为 auto 就会塌缩成 0（实测面板变一条线）。
+             因此保持"确定高度" 73vh（= 100vh - 22vh上沿参考 - 5vh底部余量）。
+             ★ 注意这里的 22vh 只是高度预算的名义值，实际上沿由上面的 calc 决定、会比 22vh 更靠上；
+               底边因此仍留有 ≥5vh 余量（上沿越靠上、余量越大），不会越界。 */
+          height: min(73vh, calc(100vh - 22vh - 5vh));
           overflow: visible;
           box-sizing: border-box;
         }
@@ -13214,7 +14644,15 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
         .qp-overlay-quote .qp-quote {
           position: absolute;
           top: 0; left: 0;
-          width: 100%; max-height: 100%;
+          /* 面板本身给一个基础层级，让上面的把手（z-index 9000）能压过它。
+             两者都是 .qp-stack 的子元素：.qp-quote 还有内联 zIndex（showQuote 写入 1000+depth），
+             若把手层级不够就会被整片盖住 —— 实测只有顶部超出面板 padding 的 10px 还能命中。 */
+          z-index: 1;
+          /* ★ 必须 height:100%（只看 .qp-stack 的尺寸），不能只写 max-height:100%：
+             max-height 只设上限，内容（如激活的大图）变高时 .qp-quote 自身高度会长大，
+             它的盒模型就与 .qp-stack 不再相等。把手虽已挂在 .qp-stack 上，
+             但面板底边/滚动区仍会与容器错位。回复浮窗正是 width/height:100% 的写法。 */
+          width: 100%; height: 100%; max-height: 100%;
           overflow: auto;
           /* 走 darkreader 兼容 token，避免写死 #FFFFEE */
           background: var(--xdex-qp-shell-bg, #FFFFEE);
@@ -13248,42 +14686,48 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
         }
         .qp-overlay-quote .qp-quote.is-dragging,
         .qp-overlay-quote .qp-quote.is-resizing { cursor: grabbing !important; user-select: none !important; }
-        /* 引用浮窗四角拉伸（与回复浮窗一致：角=缩放，边=拖动） */
-        /* ★ 引用弹窗的 edges/corners 同样挂在 .qp-stack 上 */
-        .qp-overlay-quote .qp-resize-corner {
-          position: absolute;
-          width: 14px;
-          height: 14px;
-          z-index: 5;
-          pointer-events: auto;
-          background: transparent;
-        }
-        .qp-overlay-quote .qp-resize-corner.nw { top: 0; left: 0; cursor: nwse-resize; }
-        .qp-overlay-quote .qp-resize-corner.ne { top: 0; right: 0; cursor: nesw-resize; }
-        .qp-overlay-quote .qp-resize-corner.sw { bottom: 0; left: 0; cursor: nesw-resize; }
-        .qp-overlay-quote .qp-resize-corner.se { bottom: 0; right: 0; cursor: nwse-resize; }
-        .qp-overlay-quote .qp-drag-edge.top    { top: 0;    left: 14px; right: 14px; height: 10px; }
-        .qp-overlay-quote .qp-drag-edge.bottom { bottom: 0; left: 14px; right: 14px; height: 10px; }
-        .qp-overlay-quote .qp-drag-edge.left   { top: 14px; bottom: 14px; left: 0;   width: 10px; }
-        .qp-overlay-quote .qp-drag-edge.right  { top: 14px; bottom: 14px; right: 0;  width: 10px; }
         #h-ref-view { pointer-events: none !important; }
         #h-ref-view {
           z-index: 20000 !important; /* 保证原生引用框在浮窗之上 */
         }
-        /* 拖拽手柄：四边窄条，仅在手柄区域显示“移动”指针
-           ★ 宿主约束：这些元素必须是 .qp-quote 的**直接子元素**，且用 sticky 粘附——
-             .qp-quote 在滚动态是 overflow-y:auto 的滚动容器，absolute 子元素会随内容
-             一起滚动（拖拽带会跑到浮窗中间甚至跑出容器）；sticky 则固定于滚动视口。 */
-        .qp-drag-edge {
+        /* 拖拽手柄：四边窄条 + 四角拉伸。
+           ★ 宿主约束：**必须挂在 .qp-stack（尺寸容器）上**，不能挂 .qp-quote。
+             .qp-quote 是 absolute + max-height:100% 的滚动容器，内容（如激活大图）变高时
+             它自身高度会长大，挂在它上面的 bottom/left/right 手柄就跟着漂移，
+             表现为"拖拽条不随容器变化"。.qp-stack 是 fixed 的尺寸容器，
+             其几何即用户看到的外框 → 把手始终贴合边缘。
+           （与回复浮窗一致：把手跟随尺寸容器，不跟随内容。） */
+        .qp-overlay-quote .qp-stack > .qp-drag-edge,
+        .qp-overlay-quote .qp-stack > .qp-resize-corner {
           position: absolute;
           pointer-events: auto;
-          z-index: 3;
+          /* ★ 必须高于面板：.qp-quote 拿到的是**内联** zIndex = 1000 + 层深（showQuote 里设置），
+             把手若只写 6/7 会被整片盖住 —— 实测只有顶部露出面板边缘的 10px 还能命中。
+             这里用一个足够大的固定层级（面板层深远小于 1000 层）。 */
+          z-index: 9000;
+        }
+        .qp-overlay-quote .qp-stack > .qp-drag-edge {
+          z-index: 9000;
           cursor: move;
         }
-        .qp-drag-edge.top    { top: 0;    left: 0;    right: 0;  height: 10px; }
-        .qp-drag-edge.bottom { bottom: 0; left: 0;    right: 0;  height: 10px; }
-        .qp-drag-edge.left   { top: 0;    bottom: 0;  left: 0;   width: 10px; }
-        .qp-drag-edge.right  { top: 0;    bottom: 0;  right: 0;  width: 10px; } 
+        /* ★ 上下边条必须**跨出容器边缘**，而不是内收到容器内侧：
+             实测（1168×960）内收 1px 时，可抓带是 y=851..863，而面板可见底边在 y=864 ——
+             用户把鼠标放在"面板底部"上命中的是遮罩，光标不变，于是觉得"底部没有拖拽条"。
+             改为 bottom/top: -4px + height:16px 后，可抓带覆盖面板边缘内外各一段，
+             鼠标落在视觉边缘即可抓住。（顶部对称处理，保持四个方向手感一致。） */
+        .qp-overlay-quote .qp-stack > .qp-drag-edge.top    { top: -4px;    left: 14px; right: 14px; height: 16px; }
+        .qp-overlay-quote .qp-stack > .qp-drag-edge.bottom { bottom: -4px; left: 14px; right: 14px; height: 16px; }
+        .qp-overlay-quote .qp-stack > .qp-drag-edge.left   { top: 14px; bottom: 14px; left: 0;   width: 10px; }
+        .qp-overlay-quote .qp-stack > .qp-drag-edge.right  { top: 14px; bottom: 14px; right: 0;  width: 10px; }
+        .qp-overlay-quote .qp-stack > .qp-resize-corner {
+          width: 14px; height: 14px; background: transparent;
+          /* ★ 与四边同一层级：面板是内联 zIndex 1000+depth，7 会被整片盖住 */
+          z-index: 9000;
+        }
+        .qp-overlay-quote .qp-stack > .qp-resize-corner.nw { top: 0;    left: 0;  cursor: nwse-resize; }
+        .qp-overlay-quote .qp-stack > .qp-resize-corner.ne { top: 0;    right: 0; cursor: nesw-resize; }
+        .qp-overlay-quote .qp-stack > .qp-resize-corner.sw { bottom: 0; left: 0;  cursor: nesw-resize; }
+        .qp-overlay-quote .qp-stack > .qp-resize-corner.se { bottom: 0; right: 0; cursor: nwse-resize; } 
         /* 标题栏作为拖拽手柄时的指针反馈 */
         .qp-header { cursor: move; }
       `;
@@ -13341,6 +14785,15 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
       //    closest($top) 随即失效、被误判成「点了框外」而误关引用浮窗（jQuery 事件需取 originalEvent）
       const nativeEv = e.originalEvent || e;
       const evPath = typeof nativeEv.composedPath === 'function' ? nativeEv.composedPath() : null;
+      // ★ 把手（.qp-drag-edge / .qp-resize-corner）是 .qp-stack 的**直接子元素**，
+      //   与 .qp-quote 是兄弟关系 → composedPath 里没有 $top[0]，会被误判成"点了框外"
+      //   而直接关掉浮窗（表现为"拖底部条 = 关窗"，用户感知为"底部拖不动"）。
+      //   这里把把手与标题栏一并视为"面板自身"，不触发关闭。
+      const HANDLE_SEL = '.qp-drag-edge, .qp-resize-corner';
+      const inHandles = evPath
+          ? evPath.some((n) => n && n.classList && n.classList.contains && (n.classList.contains('qp-drag-edge') || n.classList.contains('qp-resize-corner')))
+          : !!(e.target && e.target.closest && e.target.closest(HANDLE_SEL));
+      if (inHandles) return;
       const inTopQuote = evPath
           ? evPath.indexOf($top[0]) !== -1
           : !!(e.target && e.target.closest && e.target.closest($top[0]));
@@ -13453,6 +14906,12 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
       $quote.append($content.contents());
       // 在 $quote 内添加四条边框拖拽手柄 + 四角拉伸手柄
 
+      // ★ 把手挂在 .qp-stack（尺寸容器）上，而不是 .qp-quote（滚动容器）：
+      //   .qp-quote 是 absolute + max-height:100% 的滚动容器，内容（如激活大图）变高时
+      //   它自身高度会长大 → 挂在它上面的 bottom/left/right 手柄会漂移，
+      //   表现为"拖拽条不随容器变化"。.qp-stack 的几何才是用户看到的外框。
+      //   既有把手先摘掉，避免叠层时残留上一层的（每层一个 .qp-stack）。
+      $stack.children('.qp-drag-edge, .qp-resize-corner').remove();
       const $edges = $(
         '<div class="qp-drag-edge top"></div>' +
         '<div class="qp-drag-edge bottom"></div>' +
@@ -13463,11 +14922,13 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
         '<div class="qp-resize-corner sw" data-dir="sw"></div>' +
         '<div class="qp-resize-corner se" data-dir="se"></div>'
       );
-      $quote.append($edges);
-      // 仅在标题栏 + 四边手柄上触发拖拽
-      enableDragForTop($quote, $quote.find('.qp-header, .qp-drag-edge'));
-      // 四角拉伸（与回复浮窗一致）
-      enableResizeForQuote($quote);
+      $stack.append($edges);
+      // 把手挂在 .qp-stack 上（解决"内容变高后拖拽条漂移"），但**被拖/被缩放的对象仍是 .qp-quote**：
+      //   .qp-quote 是 .qp-stack 内的 absolute 子元素（top/left/width/height 相对 stack），
+      //   而 .qp-stack 自身带 transform: translateX(-50%)（水平居中），直接改它的 top/left 会与 transform 打架；
+      enableDragForTop($quote, $quote.find('.qp-header').add($edges.filter('.qp-drag-edge')));
+      // 四角拉伸（与回复浮窗一致），作用对象仍是 .qp-quote，只是把手从 stack 上取
+      enableResizeForQuote($quote, $edges.filter('.qp-resize-corner'));
       $stack.append($quote);
       $overlay.fadeIn(160);
       if (typeof syncQuotePopupTheme === 'function') syncQuotePopupTheme();
@@ -13575,10 +15036,13 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
       });
     }
     // 引用浮窗四角拉伸：对角锚定，与回复浮窗交互一致
-    function enableResizeForQuote($quote) {
+    // ★ 作用对象是 .qp-stack（尺寸容器）；不传 corners 时回退到其内部查找
+    function enableResizeForQuote($target, $corners) {
+      const $box = ($target && $target.length) ? $target : $stack;
       const QUOTE_MIN_W = 280;
       const QUOTE_MIN_H = 160;
-      $quote.find('.qp-resize-corner').off('mousedown.qpresize').on('mousedown.qpresize', function (e) {
+      const $handles = ($corners && $corners.length) ? $corners : $box.find('.qp-resize-corner');
+      $handles.off('mousedown.qpresize').on('mousedown.qpresize', function (e) {
         if (e.button !== 0) return;
         const dir = this.getAttribute('data-dir') || '';
         if (!dir) return;
@@ -13586,12 +15050,12 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
         e.stopPropagation();
         const startX = e.clientX;
         const startY = e.clientY;
-        const startRect = $quote[0].getBoundingClientRect();
-        const startTop = parseFloat($quote.css('top')) || 0;
-        const startLeft = parseFloat($quote.css('left')) || 0;
+        const startRect = $box[0].getBoundingClientRect();
+        const startTop = parseFloat($box.css('top')) || 0;
+        const startLeft = parseFloat($box.css('left')) || 0;
         const startW = startRect.width;
         const startH = startRect.height;
-        $quote.addClass('is-resizing');
+        $box.addClass('is-resizing');
         $overlay.data('isDragging', true); // 避免缩放结束点到遮罩误关
         const onMove = (ev) => {
           ev.preventDefault();
@@ -13623,7 +15087,7 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
           const maxH = window.innerHeight;
           if (w > maxW) w = maxW;
           if (h > maxH) h = maxH;
-          $quote.css({
+          $box.css({
             width: w + 'px',
             height: h + 'px',
             maxHeight: 'none',
@@ -13632,7 +15096,7 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
           });
         };
         const onUp = () => {
-          $quote.removeClass('is-resizing');
+          $box.removeClass('is-resizing');
           // 在捕获阶段拦截紧随 mouseup 的 click，防止误触关闭引用浮窗
           const overlayEl = $overlay[0];
           const eatClick = (ev) => {
@@ -15821,7 +17285,15 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
             flex: 0 0 auto;
             overflow: visible;
           }
-          /* 兜底：引用弹窗保持内容自适应，不被回复浮窗规则压扁 */
+          /* ★ 引用弹窗**高度贴合内容**（不固定撑满 .qp-stack）：
+             引用内容是只读的短引用，固定 80vh 会留一大片空白（用户反馈"完全被撑开"）。
+             但把手挂在 .qp-stack 上，若 stack 仍是固定 80vh，bottom 边条会按 stack 底边
+             定位到面板下方 → 底部抓手抓不到（实测面板 176px 高，边条却在 881..897）。
+             解法：.qp-quote 用 **position:relative** 参与文档流，.qp-stack 用
+             height:auto + max-height 让浏览器自己算高度，两边盒模型天然相等，
+             四边/四角把手（挂在 .qp-stack 上）自动贴合，无需任何 JS 测量。
+             此前用 absolute + JS 反推 scrollHeight 的方案在"图片加载 / 字体替换 /
+             内容折叠"的时序里会测到偏小的值，导致面板闪一下正确高度又缩回最小值。 */
           .qp-overlay-quote .qp-quote {
             height: auto !important;
             max-height: 100% !important;
@@ -19159,6 +20631,25 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
             const msg = errorMsg.textContent.trim() || '提交失败';
             let displayMsg = msg;
             let cookieInvalid = false;
+            // ★ 诊断：失败回执一定要留全量证据——这条日志是"未应用饼干"唯一可回收的现场。
+            // 记下：服务器原话、本次发送用的身份、发送后会话里实际剩哪几枚。
+            try {
+              const _sc = getCurrentCookie();
+              let _jarAfter = null;
+              try { _jarAfter = (typeof getJarCookieApi === 'function' && getJarCookieApi()) ? xdexDbgJarBrief(await jarGetAllCookies(location.href), getCustomCookieValue(_sc && _sc.name) || '') : null; } catch (e) { _jarAfter = 'err'; }
+              xdexDbg('send:FAIL', {
+                serverMsg: msg,
+                rawErrorHtml: String(html || '').slice(0, 400),
+                pageHost: location.hostname,
+                kind: isCustomCookie(_sc) ? 'custom' : 'site',
+                cookieName: _sc ? abbreviateName(_sc.name || _sc.id || '') : null,
+                isCustomMarkedInvalid: isCustomCookie(_sc) && _sc.name ? isCustomCookieMarkedInvalid(_sc.name) : null,
+                docUH: xdexDbgDocUserhash(),
+                jarUserhash: _jarAfter,
+                looksNotApplied: /未应用饼干|用户中心应用饼干/.test(msg),
+                looksLoginWall: /并没有权限|已失效|饼干无效|请先登录|未登录/.test(msg)
+              });
+            } catch (e) {}
             // 「未应用饼干」不等于饼干失效：有效饼干只要没在所属账号的用户中心应用过，
             // 服务器也会这样回执。因此这里不写死失效标记，只提示用户去账号侧确认；
             // 若确认已应用后重试仍失败，则判定为失效；一旦发送成功会清除标记。
@@ -20543,11 +22034,84 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
             try { sel.dispatchEvent(new Event('kaomoji:sort-changed')); } catch (e) {}
           });
         }
+        // ★ 历史脏数据自愈：早期 WebDAV 增量合并每轮翻倍，count 已到 1e18~1e21 量级
+        //   （远超 2^53，整数精度早已丢失，且中位数也有 1e18）。
+        //   这类值无法反推准确次数，但**相对大小仍保留真实频次排序**，因此按排名重标定为
+        //   1..N（越大给越高分值），既保住"常用"排序，又让绝对值恢复到可读范围。
+        //   仅在整份数据"明显损坏"时触发（超过上限的条目占比 > 20%），避免误伤正常数据。
+        const KAO_STATS_SANE_MAX = 1e6;   // 与 KAOMOJI_COUNT_MAX 对齐；真实使用不可能到百万次
+        function healKaomojiStatsIfCorrupted(stats) {
+          try {
+            if (!stats || typeof stats !== 'object') return stats;
+            const keys = Object.keys(stats);
+            if (!keys.length) return stats;
+            const over = keys.filter((k) => (Number(stats[k] && stats[k].count) || 0) > KAO_STATS_SANE_MAX);
+            if (over.length / keys.length <= 0.2) return stats;   // 少量越界交给上限截断即可
+            // ★ 一轮"额外多算"的人工校正：用户按使用体感指出，「( ﾟ∀。)」及其之前的
+            //   条目又被多翻了一倍（该轮同步的远端增量被重复计入），需要各自再除以 2。
+            //   注意必须**在排名之前**除：若先按排名重标定（1..N）再对前 N 条除 2，
+            //   213/2=106 会掉到 203 之后，排序整体颠倒（实测确认）。
+            //   在排名前除，等于把它们在倒数第二位插入，排名自洽且相对顺序保留。
+            const EXTRA_HALVE_UNTIL_LABEL = '( ﾟ∀。)';
+            const labelOf = (key) => {
+              try {
+                if (key.startsWith('sk:site:')) {
+                  const rest = key.slice(8);
+                  const p = rest.indexOf('\nv:');
+                  return p >= 0 ? rest.slice(0, p) : rest;
+                }
+                if (key.startsWith('sk:extra:')) return key.slice(9);
+                if (key.startsWith('sk:rich:')) return key.slice(8);
+                if (key.startsWith('sk:custom:')) return key.slice(10);
+                if (key.startsWith('k:')) {
+                  const rest = key.slice(2);
+                  const p = rest.indexOf('\nv:');
+                  return p >= 0 ? rest.slice(0, p) : rest;
+                }
+              } catch (e) {}
+              return key;
+            };
+            // 按原始计数降序先排一次，确定"该边界条目及其之前"的集合
+            const byRaw = keys
+              .map((k) => ({ k, c: Number(stats[k] && stats[k].count) || 0 }))
+              .sort((a, b) => b.c - a.c);
+            // ★ 必须**精确匹配** label，不能用 indexOf/包含判断：
+            //   颜文字里 "( ﾟ∀。)" 是常见子串，( ﾟ∀。)7 / ᕕ( ﾟ∀。)ᕗ / (╬ﾟ∀。) /
+            //   ･ﾟ( ﾟ∀。) ﾟ。 等都会被子串匹配误抓进来，而它们计数低得多（4.8e15 量级），
+            //   被折半会破坏排序。实测该集合里这类条目共 8 条。
+            const boundaryIdx = byRaw.findIndex((row) => labelOf(row.k).trim() === EXTRA_HALVE_UNTIL_LABEL);
+            const halveSet = new Set(boundaryIdx >= 0 ? byRaw.slice(0, boundaryIdx + 1).map((r) => r.k) : []);
+            // 再按（必要时折半的）计数排序 → 重标定为 N..1
+            const ranked = keys
+              .map((k) => {
+                const raw = Number(stats[k] && stats[k].count) || 0;
+                return { k, c: halveSet.has(k) ? raw / 2 : raw };
+              })
+              .sort((a, b) => b.c - a.c);
+            const N = ranked.length;
+            const healed = {};
+            ranked.forEach((row, idx) => {
+              const entry = stats[row.k] || {};
+              healed[row.k] = {
+                count: N - idx,                       // 最大 → N，最小 → 1
+                lastUsed: Number(entry.lastUsed) || 0
+              };
+            });
+            try { GM_setValue(KAO_STATS_KEY, healed); } catch (e) {}
+            console.log('[kaomoji-stats] 检测到 ' + over.length + '/' + keys.length +
+              ' 条计数异常（历史同步翻倍），已按排名重标定为 1..' + N +
+              (halveSet.size ? '（其中「' + EXTRA_HALVE_UNTIL_LABEL + '」及之前 ' + halveSet.size + ' 条已额外除以 2）' : ''));
+            return healed;
+          } catch (e) {
+            return stats;
+          }
+        }
         function loadKaomojiStats() {
           try {
             const v = GM_getValue(KAO_STATS_KEY, {});
             kaomojiStatsReadable = !!(v && typeof v === 'object');
-            return kaomojiStatsReadable ? v : {};
+            if (!kaomojiStatsReadable) return {};
+            return healKaomojiStatsIfCorrupted(v);
           } catch (e) {
             kaomojiStatsReadable = false;
             return {};
@@ -20864,10 +22428,14 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
                   background: #fafafa;
                   border: 1px dashed #bbb;
                 }
-                /* 编辑模式三按钮：统一尺寸/圆角/hover 底，状态差异只用颜色与禁用态表达 */
-                .kaomoji-manage-btn,
-                .kaomoji-undo-btn,
-                .kaomoji-reset-btn {
+                /* 编辑模式三按钮：统一尺寸/圆角/hover 底，状态差异只用颜色与禁用态表达。
+                   ⚠ 必须排除 .xdex-boxed-btn：本样式块在 .xdex-boxed-btn 规则**之后**注入
+                   （boxed 走 xdex-icon-btn-global，本块在颜文字面板初始化时 22352 行才 append），
+                   后注入者胜出，这里的 border:0 / background:none / border-radius:4px 会把
+                   圆角方框整个抹掉（实测三按钮虽同为 30×30，但无边框无背景）。 */
+                .kaomoji-manage-btn:not(.xdex-boxed-btn),
+                .kaomoji-undo-btn:not(.xdex-boxed-btn),
+                .kaomoji-reset-btn:not(.xdex-boxed-btn) {
                     -webkit-appearance: none;
                     appearance: none;
                     display: inline-flex;
@@ -20884,10 +22452,27 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
                     flex: 0 0 auto;
                     transition: color .15s ease, background-color .15s ease, opacity .15s ease;
                 }
-                .kaomoji-manage-btn:hover,
-                .kaomoji-undo-btn:hover,
-                .kaomoji-reset-btn:hover { background: rgba(127, 127, 127, .18); }
-                body.kaomoji-editing .kaomoji-manage-btn { color: #00FFCC; background: rgba(0, 255, 204, .16); }
+                /* 加框态：尺寸/边框/背景交给 .xdex-boxed-btn，这里只补交互与状态色 */
+                .kaomoji-manage-btn.xdex-boxed-btn,
+                .kaomoji-undo-btn.xdex-boxed-btn,
+                .kaomoji-reset-btn.xdex-boxed-btn {
+                    -webkit-appearance: none;
+                    appearance: none;
+                    display: inline-flex;
+                    align-items: center;
+                    justify-content: center;
+                    margin: 0 2px 0 0;
+                    font: inherit;
+                    cursor: pointer;
+                    flex: 0 0 auto;
+                    transition: color .15s ease, background-color .15s ease, opacity .15s ease;
+                }
+                .kaomoji-manage-btn:not(.xdex-boxed-btn):hover,
+                .kaomoji-undo-btn:not(.xdex-boxed-btn):hover,
+                .kaomoji-reset-btn:not(.xdex-boxed-btn):hover { background: rgba(127, 127, 127, .18); }
+                body.kaomoji-editing .kaomoji-manage-btn { color: #00FFCC; }
+                body.kaomoji-editing .kaomoji-manage-btn.xdex-boxed-btn { border-color: #00FFCC; background: rgba(0, 255, 204, .16); }
+                body.kaomoji-editing .kaomoji-manage-btn:not(.xdex-boxed-btn) { background: rgba(0, 255, 204, .16); }
                 body.kaomoji-editing .kaomoji-manage-btn:hover { background: rgba(0, 255, 204, .26); }
                 .kaomoji-undo-btn { position: relative; }
                 /* 回收站数量角标（>0 时显示） */
@@ -21000,7 +22585,9 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
             // 自定义颜文字编辑入口（铅笔图标，样式对齐默认饼干设置的齿轮按钮）
             const manageBtn = document.createElement('button');
             manageBtn.type = 'button';
-            manageBtn.className = 'xdex-edit-default-btn kaomoji-manage-btn';
+            // ★ 只给编辑入口（铅笔）加外框：undo/reset 与本按钮共用 .kaomoji-*-btn 那组共享规则，
+            //   改共享规则会连带改掉另外两个按钮的观感
+            manageBtn.className = 'xdex-edit-default-btn kaomoji-manage-btn xdex-boxed-btn';
             manageBtn.title = '编辑颜文字（删除/添加）';
             manageBtn.innerHTML = XDEX_ICON_KAO_EDIT;
             manageBtn.addEventListener('click', (e) => {
@@ -21088,7 +22675,9 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
             }
             const resetBtn = document.createElement('button');
             resetBtn.type = 'button';
-            resetBtn.className = 'xdex-edit-default-btn kaomoji-reset-btn';
+            // ★ 与铅笔同排（编辑模式下三者同时可见），必须同样挂 .xdex-boxed-btn：
+            //   否则 30×30 带框的铅笔旁边是 22×22 无框按钮，尺寸与观感都不齐。
+            resetBtn.className = 'xdex-edit-default-btn kaomoji-reset-btn xdex-boxed-btn';
             resetBtn.title = '重置颜文字面板为默认状态';
             resetBtn.innerHTML = XDEX_ICON_KAO_RESET;
             resetBtn.style.display = 'none';
@@ -21804,7 +23393,8 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
             // 撤回按钮：仅编辑模式可见，位于「重置」之前（紧邻铅笔）
             const undoBtn = document.createElement('button');
             undoBtn.type = 'button';
-            undoBtn.className = 'xdex-edit-default-btn kaomoji-undo-btn';
+            // 同上：与铅笔、重置同排同尺寸，禁用态仅靠 opacity 表达，不再靠"无框"区分
+            undoBtn.className = 'xdex-edit-default-btn kaomoji-undo-btn xdex-boxed-btn';
             undoBtn.title = '回收站（空）';
             undoBtn.innerHTML = XDEX_ICON_KAO_UNDO;
             undoBtn.style.display = 'none';
@@ -21836,6 +23426,17 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
               }
             }
             document.body.appendChild(panel);
+            // ★ 滚轮遏制：颜文字面板是 position:fixed 直挂 body 的浮层，自身 overflow-y:auto。
+            // 面板滚到顶/底后，滚轮会穿透去滚后方网页（回复面板 .qp-quote 与引用浮窗都已修，
+            // 颜文字面板此前漏掉，是本函数唯一未覆盖的高频滚动浮层）。
+            // rootEl 必须是面板的**祖先**（这里用 body），不能传面板自身：
+            // installWheelScrollContainment 的祖先链循环以 `el !== rootEl` 为终止条件，
+            // 传面板自身会让 `el` 一走到面板就退出循环 → 面板自身的 overflow 从不被检查
+            // → 每次滚轮都吞掉，面板彻底无法滚动（比穿透更糟）。
+            // 选择器用 .kaomoji-panel：回收站面板 class 为 "kaomoji-panel kaomoji-trash-panel"，
+            // 同一选择器一并覆盖，无需在 ensureTrashPanel 里重复调用。
+            // 挂在常驻 body 上且幂等（__xdexWheelContained），事件委托只在滚轮时跑一次 closest。
+            try { installWheelScrollContainment(document.body, '.kaomoji-panel'); } catch (e) {}
             // kaomoji:hide = 关闭本面板的全局出口（回复浮窗 ESC/遮罩都会派发）。
             // hidePanel 幂等：未打开时重复调用无副作用；多个面板实例各自监听、各自关闭
             document.addEventListener('kaomoji:hide', () => { hidePanel(); });
@@ -24120,6 +25721,19 @@ function 注册自动保存编辑() {
                 isReplySuccess: e.type !== 'xdexBoardThreadRefresh'
               });
             } catch (e) {}
+            // ★「获取最新回复」按钮（不是发帖）走独立路径：
+            //   已有条目 → 位置层更新（最远页/最近页/最近回复）+ 访问次数 +1；无条目 → 用本次 page=1 响应新建。
+            //   数据同样来自本次已取到的 tailPage + tailReplies（零新增请求）。
+            try {
+              if (e.type === 'xdexBoardThreadRefresh') {
+                syncThreadHistoryFromBoardRefresh({
+                  threadId: tid,
+                  page: tailPage,
+                  threadObj: p1,
+                  replies: tailReplies
+                });
+              }
+            } catch (e) {}
             // Step 3: 定位页面上**所有**该串节点（无缝翻页后同一串可能出现在多个 .h-threads-list 中）
             const allOldNodes = Array.from(document.querySelectorAll('.h-threads-list div[data-threads-id="' + tid + '"]'));
             if (!allOldNodes.length) return;
@@ -24412,7 +26026,282 @@ function 注册自动保存编辑() {
       // 定位到展开/收起按钮之前（本按钮加载更快，置于左侧；enablePostExpand 可能晚于本函数执行，故每次重排）
       const toggle = infoBar.querySelector(':scope > .js-toggle-mode');
       if (toggle && toggle.previousElementSibling !== btn) toggle.insertAdjacentElement('beforebegin', btn);
+      syncBoardThreadHistoryButton(item, infoBar, tid, btn);
     });
+  }
+  // 版块页/时间线串卡片「加入浏览历史」按钮：置于「获取最新回复」按钮**之前**
+  // 语义：把该串计入浏览历史（已存在 → 只更新位置层；不存在 → 用卡片正文新建）。
+  // 页数按"发言后定位所在页"的同一套算法：REPLY_PER_PAGE = 19 → 末页 = ceil(ReplyCount / 19)；
+  // 卡片上没有 ReplyCount 时，用版块页展示的回复数退化估算（至少 1 页）。
+  // 最近阅读位置 = 该串在版块页显示的**最近一条回复**（.h-threads-item-reply 的 data-threads-id）。
+  const BOARD_HISTORY_REPLIES_PER_PAGE = 19;
+  function syncBoardThreadHistoryButton(item, infoBar, tid, refreshBtn) {
+    try {
+      let histBtn = infoBar.querySelector(':scope > .xdex-board-history-btn');
+      if (!histBtn) {
+        histBtn = document.createElement('button');
+        histBtn.type = 'button';
+        histBtn.className = 'xdex-icon-btn xdex-board-history-btn';
+        histBtn.title = '加入浏览历史';
+        histBtn.style.cssText = 'min-width:1em;text-align:center;margin-left:4px;vertical-align:middle;';
+        histBtn.innerHTML = XDEX_ICON_HISTORY;
+        histBtn.addEventListener('click', function (ev) {
+          ev.preventDefault(); ev.stopPropagation();
+          const t = histBtn.getAttribute('data-tid');
+          const row = histBtn.closest('.h-threads-item-index');
+          if (!t || !row) return;
+          if (histBtn.__xdexBusy) return;
+          histBtn.__xdexBusy = true;
+          histBtn.classList.add('xdex-icon-loading');
+          Promise.resolve(addBoardThreadToHistory(row, t, { fromButton: true }))
+            .then((ok) => {
+              histBtn.classList.toggle('xdex-history-added', !!ok);
+              histBtn.title = ok ? '更新浏览历史' : '加入浏览历史';
+            })
+            .catch(() => {})
+            .then(() => { histBtn.__xdexBusy = false; histBtn.classList.remove('xdex-icon-loading'); });
+        });
+      }
+      histBtn.setAttribute('data-tid', tid);
+      // 位置：紧跟「获取最新回复」按钮**之前**（刷新按钮缺失时挂在展开/收起之前）
+      if (refreshBtn && refreshBtn.parentElement === infoBar) {
+        if (refreshBtn.previousElementSibling !== histBtn) refreshBtn.insertAdjacentElement('beforebegin', histBtn);
+      } else {
+        const toggle = infoBar.querySelector(':scope > .js-toggle-mode');
+        if (toggle && toggle.previousElementSibling !== histBtn) toggle.insertAdjacentElement('beforebegin', histBtn);
+      }
+    } catch (e) {}
+  }
+  // 从卡片取"该串当前展示的最近一条回复 id / 时间"，以及可用的正文与元信息
+  function readBoardThreadRowSnapshot(row, tid) {
+    const threadId = String(tid || '');
+    let lastReplyId = '';
+    let lastReplyTime = 0;
+    try {
+      const replyEls = Array.from(row.querySelectorAll('.h-threads-item-reply[data-threads-id]'));
+      for (let i = replyEls.length - 1; i >= 0; i -= 1) {
+        const rid = String(replyEls[i].getAttribute('data-threads-id') || '');
+        if (/^\d+$/.test(rid)) {
+          lastReplyId = rid;
+          const timeEl = replyEls[i].querySelector('.h-threads-info-createdat');
+          lastReplyTime = parseThreadHistorySiteTime(timeEl && timeEl.getAttribute('data-xdex-original-time'));
+          break;
+        }
+      }
+    } catch (e) {}
+    // ★ 总回复数判定（优先本地，零请求）：
+    //   回复多于默认展示条数时，卡片里会出现
+    //     <div class="h-threads-tips"><span class="warn_txt2">回应有 N 篇被省略。要阅读所有回应请按下回应链接。</span></div>
+    //   N = **未展示的**条数（不含当前已在卡片里的那些），因此
+    //     总回复数 = N + 当前卡片实际展示的回复条数。
+    //   ⚠ 不能把加数写死成 5：默认展示 5 条，但点过「获取最新回复」后卡片里会**多于 5 条**
+    //     （新回复被插入），此时再 +5 会少算。这里用**实测展示条数**做加数（防御）。
+    //   ⚠ 没有 tips 时不能断定"总数 ≤ 展示条数"：可能是 flush 后的完整列表。
+    //     因此 replyCountKnown = false，交由调用方决定（必要时用 API 复核）。
+    let omitted = 0;
+    let replyCountKnown = false;
+    let shownReplies = 0;
+    try {
+      shownReplies = row.querySelectorAll('.h-threads-item-reply[data-threads-id]').length;
+    } catch (e) {}
+    try {
+      const tipsEl = row.querySelector('.h-threads-tips');
+      const tipsText = tipsEl ? String(tipsEl.textContent || '') : '';
+      const m = tipsText.match(/回应有\s*(\d+)\s*篇被省略/);
+      if (m) {
+        omitted = Number(m[1]) || 0;
+        replyCountKnown = true;
+      }
+    } catch (e) {}
+    const replyCount = replyCountKnown ? (omitted + shownReplies) : 0;
+    const page = replyCountKnown
+      ? Math.max(1, Math.ceil(replyCount / BOARD_HISTORY_REPLIES_PER_PAGE))
+      : 1;
+    return { threadId, lastReplyId, lastReplyTime, page, replyCount, replyCountKnown, omitted, shownReplies };
+  }
+  // ===== 用官方接口取"总回复数 → 最大页码"（本地未知时的兜底路径）=====
+  // 接口与「获取最新回复」/ 版块快捷回复**同一个**：GET api.nmb.best/api/thread?id=<tid>&page=1
+  //   返回体字段：ReplyCount（也兼容 reply_count）。每页条数与站点一致：19 条/页。
+  //   最大页码 = ceil(ReplyCount / 19)；取末页内容可再请求一次 &page=<最大页码>。
+  // 何时调用：仅当卡片上**读不到** total（无 .h-threads-tips 且无其它计数来源）时，
+  //   由 addBoardThreadToHistory 的 `!snap.replyCountKnown && opts.allowApi !== false` 分支触发；
+  //   正常（有 tips）情况零新增请求。
+  // 失败语义：返回 null（网络/解析失败）或 replyCountKnown=false（ReplyCount 缺失），
+  //   调用方据此**退回**"本地未知 → 页数记 1"，绝不因网络问题阻断写入。
+  // 说明：目前**默认启用**为兜底；若要去掉网络依赖，把 addBoardThreadToHistory 里的
+  //   API 复核段删掉（或传 { allowApi: false }）即可完全回到纯本地判定。
+  async function fetchBoardThreadReplyCount(tid) {
+    try {
+      const API_BASE = 'https://api.nmb.best/api';
+      const resp = await gmRequest(API_BASE + '/thread?id=' + encodeURIComponent(tid) + '&page=1', 'json');
+      const raw = resp && (resp.response || resp.responseText);
+      const data = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      if (!data || data.success === false) return null;
+      const count = Number(data.ReplyCount || data.reply_count || 0);
+      if (!count) return { replyCount: 0, replyCountKnown: false, page: 1 };
+      const maxPage = Math.max(1, Math.ceil(count / BOARD_HISTORY_REPLIES_PER_PAGE));
+      return {
+        replyCount: count,
+        replyCountKnown: true,
+        page: maxPage,
+        maxPage,                 // 明确暴露"最大页码"，便于将来直接写入 maxVisitedPage
+        threadObj: data          // page=1 的响应：含 OP 正文/标题/作者/饼干，可直接用于新建条目
+      };
+    } catch (e) {
+      return null;
+    }
+  }
+  // 把版块页/时间线的某个串写入浏览历史。返回 true＝已写入（更新或新建）
+  async function addBoardThreadToHistory(row, tid, options) {
+    const opts = options || {};
+    try {
+      if (typeof isThreadHistoryEnabledNow === 'function' && !isThreadHistoryEnabledNow()) {
+        if (opts.fromButton) toast('浏览历史未开启', 2000, { queue: false, key: 'board-history-off' });
+        return false;
+      }
+      const threadId = String(tid || row.getAttribute('data-threads-id') || '');
+      if (!/^\d{6,8}$/.test(threadId)) return false;
+      const mode = 'normal';
+      const key = getThreadHistoryKey(mode, threadId);
+      let snap = readBoardThreadRowSnapshot(row, threadId);
+      // 本地拿不到总回复数（卡片既无 tips 也无计数）→ 用一次 API 复核：
+      // 与「获取最新回复」/版块快捷回复同一接口与算法（page=1 取 ReplyCount → ceil(/19)）。
+      // 仅在"需要页数且本地未知"时发生，正常情况零新增请求。
+      if (!snap.replyCountKnown && opts.allowApi !== false) {
+        try {
+          const apiSnap = await fetchBoardThreadReplyCount(threadId);
+          if (apiSnap && apiSnap.replyCountKnown) {
+            snap = Object.assign({}, snap, apiSnap);
+          }
+        } catch (e) {}
+      }
+      const store = getThreadHistoryStore();
+      // 墓碑守卫：用户删掉的串不复活
+      const tomb = (store.tombstones || {})[key];
+      if (tomb && !store.items[key]) {
+        if (opts.fromButton) toast('该串已在回收站，未加入浏览历史', 2400, { queue: false, key: 'board-history-tomb' });
+        return false;
+      }
+      const page = Math.max(1, Number(snap.page) || 1);
+      const url = buildThreadHistoryPageUrl(mode, threadId, page);
+      // 浏览时间 = **点击按钮的时刻**（用户实际"最近阅读"的时间点）；
+      // 最近回复的发布时间只用于决定"读到了哪条回复"，不能当作阅读时间。
+      const visitedAt = Date.now();
+      const old = store.items[key];
+      if (old) {
+        // 已有条目：更新位置层（不整库写），并按"再次访问"把访问次数 +1
+        const prev = readThreadHistoryPosHotMap()[key] || getThreadHistoryStore().items[key] || {};
+        setThreadHistoryPosEntry(key, {
+          p: Math.max(Number(old.page) || 1, Number(prev.p) || 1, page),
+          u: url,
+          mv: Math.max(Number(old.maxVisitedPage) || 1, Number(prev.mv) || 1, page),
+          lk: Math.max(Number(old.lastKnownPage) || 0, Number(prev.lk) || 0, page),
+          rid: snap.lastReplyId || prev.rid || old.lastReadReplyId || '',
+          rp: snap.lastReplyId ? page : (Number(prev.rp) || Number(old.lastReadReplyPage) || page),
+          vat: Math.max(Number(prev.vat) || 0, Number(old.lastVisitedAt) || 0, visitedAt),
+          // 再次点击「加入浏览历史」= 又访问了一次 → 访问次数 +1
+          vc: Math.max(Number(prev.vc) || 0, Number(old.visitCount) || 0) + 1
+        }, Date.now());
+        invalidateThreadHistoryPosCache();
+        if (threadHistoryStoreCache) threadHistoryStoreNeedsPosOverlay = true;
+        if (!document.hidden) {
+          try { scheduleThreadHistoryLiveRender('board-history', false); } catch (e) {}
+          try { syncFavoriteThreadsLinks(); } catch (e) {}
+        }
+        if (opts.fromButton) toast('浏览历史已更新', 1600, { queue: false, key: 'board-history-ok' });
+        return true;
+      }
+      // 新建：用卡片正文（复用与串页提取同源的清洗），正文为空则不建（避免空条目）
+      const record = buildThreadHistoryRecordFromApiThread({
+        mode, threadId, page, url,
+        threadObj: null,          // 卡片没有 API threadObj → 走行级 DOM 兜底
+        replyId: snap.lastReplyId || ''
+      });
+      if (!record || (!record.contentHtml && !record.contentText)) {
+        if (opts.fromButton) toast('未取到正文，未加入浏览历史', 2400, { queue: false, key: 'board-history-empty' });
+        return false;
+      }
+      record.lastReadReplyId = snap.lastReplyId || '';
+      record.lastReadReplyPage = page;
+      upsertThreadHistoryRecord(record, { reason: 'board-history-button', visitedAt, countVisit: true });
+      if (opts.fromButton) toast('已加入浏览历史', 1600, { queue: false, key: 'board-history-ok' });
+      return true;
+    } catch (e) {
+      try { logThreadHistory('board history button failed', { tid: String(tid || ''), error: String(e && e.message || e) }); } catch (err) {}
+      return false;
+    }
+  }
+  // 「获取最新回复」成功后同步浏览历史（与版块快回复同口径，但不发明细语义错误）：
+  //   · 已有条目 → 只写位置层：页数/最远页/最近页取 max(现有, 本次末页)，最近阅读位置=最新回复，访问次数 +1
+  //   · 无条目   → 用本次已取到的 page=1 响应（threadObj）新建，正文与串页提取同源
+  //   · 数据全部来自刷新链路**已经取到**的 tailPage / tailReplies / p1（零新增请求）
+  function syncThreadHistoryFromBoardRefresh(payload) {
+    try {
+      if (typeof isThreadHistoryEnabledNow === 'function' && !isThreadHistoryEnabledNow()) return 0;
+      const threadId = String((payload && payload.threadId) || '').trim();
+      if (!/^\d{6,8}$/.test(threadId)) return 0;
+      const page = Math.max(1, Number(payload && payload.page) || 1);
+      const mode = 'normal';
+      const key = getThreadHistoryKey(mode, threadId);
+      const store = getThreadHistoryStore();
+      const tomb = (store.tombstones || {})[key];
+      if (tomb && !store.items[key]) return 0;              // 回收站里的串不复活
+      // 最新一条回复：取本次末页 Replies 的最后一条（过滤占位 9999999）
+      let lastReplyId = '';
+      let lastReplyTime = 0;
+      const replies = Array.isArray(payload && payload.replies) ? payload.replies : [];
+      for (let i = replies.length - 1; i >= 0; i -= 1) {
+        const r = replies[i];
+        if (!r || !r.id || Number(r.id) === 9999999) continue;
+        lastReplyId = String(r.id);
+        lastReplyTime = parseThreadHistorySiteTime(r.now);
+        break;
+      }
+      const url = buildThreadHistoryPageUrl(mode, threadId, page);
+      // 浏览时间 = 点击/触发刷新的时刻（同上：回复发布时间 ≠ 阅读时间）
+      const visitedAt = Date.now();
+      const old = store.items[key];
+      if (old) {
+        // 已有条目：位置层更新；访问次数 +1（用户主动看了该串的最新回复）
+        const prev = readThreadHistoryPosHotMap()[key] || old || {};
+        setThreadHistoryPosEntry(key, {
+          p: Math.max(Number(old.page) || 1, Number(prev.p) || 1, page),
+          u: url,
+          mv: Math.max(Number(old.maxVisitedPage) || 1, Number(prev.mv) || 1, page),
+          lk: Math.max(Number(old.lastKnownPage) || 0, Number(prev.lk) || 0, page),
+          rid: lastReplyId || prev.rid || old.lastReadReplyId || '',
+          rp: lastReplyId ? page : (Number(prev.rp) || Number(old.lastReadReplyPage) || page),
+          vat: Math.max(Number(prev.vat) || 0, Number(old.lastVisitedAt) || 0, visitedAt),
+          vc: Math.max(Number(prev.vc) || 0, Number(old.visitCount) || 0) + 1
+        }, Date.now());
+        invalidateThreadHistoryPosCache();
+        if (threadHistoryStoreCache) threadHistoryStoreNeedsPosOverlay = true;
+        if (!document.hidden) {
+          try { scheduleThreadHistoryLiveRender('board-refresh', false); } catch (e) {}
+          try { syncFavoriteThreadsLinks(); } catch (e) {}
+        }
+        logThreadHistory('board refresh: 浏览历史已更新（位置层，计数+1）', { key, page, replyId: lastReplyId || '(空)' });
+        return 1;
+      }
+      // 无条目 → 新建（用本次 page=1 响应里的 threadObj；正文为空则放弃，避免空条目）
+      const record = buildThreadHistoryRecordFromApiThread({
+        mode, threadId, page, url,
+        threadObj: (payload && payload.threadObj) || null,
+        replyId: lastReplyId || ''
+      });
+      if (!record || (!record.contentHtml && !record.contentText)) {
+        logThreadHistory('board refresh: 未取到正文，跳过新建', { key, page });
+        return 0;
+      }
+      record.lastReadReplyId = lastReplyId || '';
+      record.lastReadReplyPage = page;
+      upsertThreadHistoryRecord(record, { reason: 'board-refresh-create', visitedAt, countVisit: true });
+      logThreadHistory('board refresh: 浏览历史已新建', { key, page, replyId: lastReplyId || '(空)' });
+      return 2;
+    } catch (e) {
+      try { logThreadHistory('board refresh sync failed', { error: String(e && e.message || e) }); } catch (err) {}
+      return 0;
+    }
   }
   // === 通用：确保某个元素被折叠（幂等） ===
   function ensureCollapsed($elem, hint) {
@@ -24764,18 +26653,30 @@ function 注册自动保存编辑() {
   function searchServiceBy4sY() {
     const btn = document.querySelector('#h-menu-search-keyword');
     if (!btn) return; // 若按钮不存在则不处理
+    // 记住官方原始 href，便于撤销授权时还原
+    try { if (btn.__xdexOriginalHref === undefined) btn.__xdexOriginalHref = btn.getAttribute('href') || ''; } catch (e) {}
     // 移除原有的 href 与默认跳转行为
     btn.removeAttribute('href');
     btn.removeEventListener('click', btn._4sYHandler || (()=>{}));
     // 定义新的点击事件
     const handler = (e) => {
       e.preventDefault();
-      window.open('https://nmb-search.166666666.xyz/', '_blank');
+      // noopener,noreferrer：不向该第三方站点发送来源页地址（Referer），避免泄露当前所在页面
+      window.open('https://nmb-search.166666666.xyz/', '_blank', 'noopener,noreferrer');
     };
     // 绑定事件
     btn.addEventListener('click', handler);
     // 保存 handler 以便后续移除时使用（防止重复绑定）
     btn._4sYHandler = handler;
+  }
+  // 撤销授权 → 还原官方搜索按钮行为（保留原 href）
+  function restoreSearchServiceButton() {
+    const btn = document.querySelector('#h-menu-search-keyword');
+    if (!btn) return;
+    try {
+      if (btn._4sYHandler) { btn.removeEventListener('click', btn._4sYHandler); btn._4sYHandler = null; }
+      if (btn.__xdexOriginalHref) btn.setAttribute('href', btn.__xdexOriginalHref);
+    } catch (e) {}
   }
   function isNmbSearchPage() {
     return location.hostname === 'nmb-search.166666666.xyz';
@@ -29299,72 +31200,6 @@ function 注册自动保存编辑() {
     });
     cleanThreadHistoryContentWhitespace(root);
   }
-  function removeThreadHistoryTrailingBreaks(root) {
-    while (root && root.lastChild) {
-      const node = root.lastChild;
-      if (node.nodeType === Node.ELEMENT_NODE) {
-        removeThreadHistoryTrailingBreaks(node);
-      }
-      if (node.nodeType === Node.TEXT_NODE && !String(node.nodeValue || '').trim()) {
-        node.remove();
-        continue;
-      }
-      if (node.nodeType === Node.ELEMENT_NODE && node.tagName === 'BR') {
-        node.remove();
-        continue;
-      }
-      if (isEmptyThreadHistoryInlineElement(node)) {
-        node.remove();
-        continue;
-      }
-      break;
-    }
-  }
-  function isEmptyThreadHistoryInlineElement(node) {
-    if (!node || node.nodeType !== Node.ELEMENT_NODE) return false;
-    if (!/^(A|SPAN|FONT|B|STRONG|I|EM|U|S|DEL|CODE|SUB|SUP)$/.test(node.tagName)) return false;
-    return !String(node.textContent || '').trim() && !node.querySelector('img, video, audio, canvas, svg');
-  }
-  function limitThreadHistoryContentText(root, limit) {
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-    const nodes = [];
-    while (walker.nextNode()) nodes.push(walker.currentNode);
-    let remaining = Math.max(0, Number(limit) || 0);
-    let truncated = false;
-    for (const node of nodes) {
-      if (truncated || remaining <= 0) {
-        node.nodeValue = '';
-        continue;
-      }
-      const value = String(node.nodeValue || '');
-      if (value.length > remaining) {
-        node.nodeValue = value.slice(0, remaining).replace(/\s+$/, '');
-        pruneAfterThreadHistoryTextNode(root, node);
-        truncated = true;
-        remaining = 0;
-      } else {
-        remaining -= value.length;
-      }
-    }
-    cleanThreadHistoryContentWhitespace(root);
-    removeThreadHistoryTrailingBreaks(root);
-  }
-  function pruneAfterThreadHistoryTextNode(root, textNode) {
-    let current = textNode;
-    while (current && current.parentNode && current !== root) {
-      while (current.nextSibling) current.nextSibling.remove();
-      current = current.parentNode;
-    }
-    if (current === root) removeThreadHistoryTrailingBreaks(root);
-  }
-  function isThreadHistoryContentTruncated(text) {
-    return String(text || '').length > THREAD_HISTORY_EXCERPT_LIMIT;
-  }
-  function appendThreadHistoryTruncationMarker(contentEl) {
-    if (!contentEl) return;
-    removeThreadHistoryTrailingBreaks(contentEl);
-    contentEl.appendChild(document.createTextNode('……'));
-  }
   function sanitizeThreadHistoryInlineHtml(sourceEl) {
     if (!sourceEl) return '';
     const clone = sourceEl.cloneNode(true);
@@ -29522,7 +31357,6 @@ function 注册自动保存编辑() {
     const contentEl = mainEl.querySelector('.h-threads-content');
     const rawContent = getElementTextPreserveZeroWidth(contentEl);
     const contentText = trimThreadHistoryContentText(rawContent);
-    const contentTruncated = isThreadHistoryContentTruncated(contentText);
     const contentHtml = sanitizeThreadHistoryContentHtml(contentEl);
     const hasZeroWidth = ZERO_WIDTH_RE.test(rawContent);
     const hasVisibleText = !!getVisibleTextForHistory(rawContent);
@@ -29553,7 +31387,6 @@ function 注册自动保存编辑() {
       createdAt,
       contentText,
       contentHtml,
-      contentTruncated,
       excerpt: contentText.slice(0, THREAD_HISTORY_EXCERPT_LIMIT),
       imageFile,
       contentFlags: { hasVisibleText, hasWhitespaceOnly, hasZeroWidth },
@@ -29786,7 +31619,6 @@ function 注册自动保存编辑() {
     return {
       contentText,
       contentHtml: sanitizeThreadHistoryContentHtml(el),
-      contentTruncated: isThreadHistoryContentTruncated(contentText),
       excerpt: contentText.slice(0, THREAD_HISTORY_EXCERPT_LIMIT),
       contentFlags: {
         hasZeroWidth: ZERO_WIDTH_RE.test(rawContent),
@@ -29870,13 +31702,12 @@ function 注册自动保存编辑() {
         fields = {
           contentText: fromDom.contentText || '',
           contentHtml: fromDom.contentHtml || '',
-          contentTruncated: !!fromDom.contentTruncated,
           excerpt: fromDom.excerpt || '',
           contentFlags: fromDom.contentFlags || {}
         };
       }
     }
-    if (!fields) fields = { contentText: '', contentHtml: '', contentTruncated: false, excerpt: '', contentFlags: {} };
+    if (!fields) fields = { contentText: '', contentHtml: '', excerpt: '', contentFlags: {} };
     return {
       key: getThreadHistoryKey(mode, threadId),
       mode,
@@ -29891,7 +31722,6 @@ function 注册自动保存编辑() {
       imageFile: imageFile || '',
       contentText: fields.contentText || '',
       contentHtml: fields.contentHtml || '',
-      contentTruncated: !!fields.contentTruncated,
       excerpt: fields.excerpt || String(fields.contentText || '').slice(0, THREAD_HISTORY_EXCERPT_LIMIT),
       contentFlags: fields.contentFlags || {},
       lastReadReplyId: String(opts.replyId || ''),
@@ -30297,7 +32127,20 @@ function 注册自动保存编辑() {
     if (threadHistoryScrollTrackingInstalled) return;
     threadHistoryScrollTrackingInstalled = true;
     let scrollTimer = 0;
+    // ★ 只认"用户主动滚动"：无缝翻页追加内容会改变 scrollHeight 并触发 scroll，
+    //   若不加武装，会把"新加载页的末尾"误记为阅读位置（下次打开就直接跳到页尾）。
+    let userScrollArmed = false;
+    let armTimer = 0;
+    const armUserScroll = () => {
+      userScrollArmed = true;
+      if (armTimer) clearTimeout(armTimer);
+      armTimer = setTimeout(() => { userScrollArmed = false; }, 1000);
+    };
+    ['wheel', 'touchstart', 'touchmove', 'keydown', 'mousedown'].forEach((evt) => {
+      window.addEventListener(evt, armUserScroll, { passive: true });
+    });
     window.addEventListener('scroll', () => {
+      if (!userScrollArmed) return;               // 布局变化/程序滚动 → 不算阅读
       if (scrollTimer) return;
       scrollTimer = setTimeout(() => {
         scrollTimer = 0;
@@ -30321,7 +32164,7 @@ function 注册自动保存编辑() {
       }, 1200);
     }, { passive: true });
     window.addEventListener('pagehide', () => {
-      if (isThreadHistoryEnabledNow()) {
+      if (isThreadHistoryEnabledNow() && userScrollArmed) {
         const found = findClosestToViewportCenterReply();
         if (found.id && found.page >= threadHistoryLastReadReplyPage) {
           threadHistoryLastReadReplyId = found.id;
@@ -30806,11 +32649,9 @@ function 注册自动保存编辑() {
     content.className = 'h-threads-content';
     if (item.contentHtml) content.innerHTML = item.contentHtml;
     else content.textContent = item.contentText || item.excerpt || '';
-    if (item.contentTruncated) {
-      limitThreadHistoryContentText(content, THREAD_HISTORY_EXCERPT_LIMIT);
-      appendThreadHistoryTruncationMarker(content);
-    }
-    main.appendChild(content);
+    // 全文完整保留在 DOM（浏览器查找可用、可展开），超长默认折叠；
+    // 不再做 250 字字符级截断（旧实现会把超出部分从 DOM 删掉，导致无法展开）
+    main.appendChild(buildCollapsibleContent(content, 'threadHistory', {}).body);
     enhanceHistoryRenderedContent(content);
     const footer = document.createElement('div');
     footer.className = 'xdex-history-footer';
@@ -30969,6 +32810,7 @@ function 注册自动保存编辑() {
     if (barCount) barCount.textContent = `${list.length} 条`;
     const emptyBtn = document.getElementById('sp_history_recycle_empty');
     if (emptyBtn) emptyBtn.disabled = list.length === 0;
+    releaseCollapseObserver('threadHistory');
     root.textContent = '';
     const now = Date.now();
     const liveStore = getThreadHistoryStore();
@@ -31066,6 +32908,7 @@ function 注册自动保存编辑() {
       count.textContent = `${results.length} 条 `;
       count.appendChild(buildHistorySearchHelpMark(THREAD_HISTORY_SEARCH_HELP_TEXT));
     }
+    releaseCollapseObserver('threadHistory');
     root.textContent = '';
     if (!results.length) {
       const empty = document.createElement('div');
@@ -31426,7 +33269,8 @@ function 注册自动保存编辑() {
     content.className = 'h-threads-content';
     if (item.contentHtml) content.innerHTML = item.contentHtml;
     else content.textContent = item.contentText || item.contentRaw || '';
-    main.appendChild(content);
+    // 与浏览历史同一套折叠组件：全文保留在 DOM，超长默认折叠可展开
+    main.appendChild(buildCollapsibleContent(content, 'postHistory', {}).body);
     enhanceHistoryRenderedContent(content);
     const footer = document.createElement('div');
     footer.className = 'xdex-history-footer xdex-post-history-footer';
@@ -31502,6 +33346,7 @@ function 注册自动保存编辑() {
     if (barCount) barCount.textContent = `${list.length} 条`;
     const emptyBtn = document.getElementById('sp_posts_recycle_empty');
     if (emptyBtn) emptyBtn.disabled = list.length === 0;
+    releaseCollapseObserver('postHistory');
     root.textContent = '';
     const now = Date.now();
     const liveStore = getPostHistoryStore();
@@ -31591,6 +33436,7 @@ function 注册自动保存编辑() {
       count.textContent = `${results.length} 条 `;
       count.appendChild(buildHistorySearchHelpMark(POST_HISTORY_SEARCH_HELP_TEXT));
     }
+    releaseCollapseObserver('postHistory');
     root.textContent = '';
     if (!results.length) {
       const empty = document.createElement('div');
@@ -31615,6 +33461,79 @@ function 注册自动保存编辑() {
   const SUBSCRIPTION_FEED_SESSION_VERSION = 3;
   const SUBSCRIPTION_FEED_SESSION_TTL_MS = 2 * 60 * 1000;
   const SUBSCRIPTION_FEED_SESSION_MAX_COUNT = 5;
+  // ===== 通用折叠组件（订阅页 / 浏览历史 / 发言历史共用）=====
+  // 语义遵循 W3C ARIA APG「Disclosure (Show/Hide)」：button + aria-expanded + aria-controls，
+  // 方向指示随状态翻转、键盘聚焦有可见描边；正文始终完整保留在 DOM（浏览器查找可用、可展开），
+  // 折叠只做 CSS 裁剪 + 末行渐隐，不做字符级删除或替换。
+  const COLLAPSE_PREVIEW_HEIGHT = 160; // 正文行高 20px，默认预览约 8 行
+  let collapseContentIdSeq = 0;
+  const collapseObservers = Object.create(null);
+  // 每个列表各持一个观察器：列表清空时必须释放，否则观察器会继续持有已脱离文档的节点
+  function getCollapseObserver(listKey) {
+    // 与仓库既有约定一致（见 handleImageLayout / 面板自动适配处）：ResizeObserver 缺失时
+    // 不抛错、降级为"不做折叠判定"——按钮保持初始 hidden，正文完整显示，页面不会被打断。
+    if (typeof ResizeObserver !== 'function') return null;
+    if (!collapseObservers[listKey]) {
+      collapseObservers[listKey] = new ResizeObserver((entries) => {
+        entries.forEach(({ target, contentRect }) => {
+          const preview = target.parentElement;
+          const body = preview.parentElement;
+          const toggle = preview.nextElementSibling;
+          const isTruncated = contentRect.height > COLLAPSE_PREVIEW_HEIGHT;
+          toggle.hidden = !isTruncated;
+          // 只有真被截断才给底部淡出遮罩（短内容整体发虚反而像加载失败）
+          body.classList.toggle('is-truncated', isTruncated);
+        });
+      });
+    }
+    return collapseObservers[listKey];
+  }
+  function releaseCollapseObserver(listKey) {
+    if (collapseObservers[listKey]) collapseObservers[listKey].disconnect();
+  }
+  // 把已构建好的正文元素包成可折叠体：.xdex-collapsible > .xdex-collapsible-preview > 正文 + 按钮
+  function buildCollapsibleContent(content, listKey, options) {
+    const opts = options || {};
+    const body = document.createElement('div');
+    body.className = 'xdex-collapsible';
+    const preview = document.createElement('div');
+    preview.className = 'xdex-collapsible-preview';
+    preview.id = opts.contentId || `xdex-collapse-${++collapseContentIdSeq}`;
+    preview.appendChild(content);
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'xdex-collapsible-toggle';
+    toggle.setAttribute('aria-controls', preview.id);
+    const toggleLabel = document.createElement('span');
+    const toggleIcon = document.createElement('span');
+    toggleIcon.className = 'xdex-collapsible-toggle-icon';
+    toggleIcon.setAttribute('aria-hidden', 'true');
+    toggle.append(toggleLabel, toggleIcon);
+    const setExpanded = (isExpanded) => {
+      body.classList.toggle('is-collapsed', !isExpanded);
+      toggle.setAttribute('aria-expanded', String(isExpanded));
+      toggleLabel.textContent = isExpanded ? '收起全文' : '展开全文';
+    };
+    setExpanded(!!opts.expanded);
+    toggle.hidden = true;
+    toggle.addEventListener('click', () => {
+      const willExpand = body.classList.contains('is-collapsed');
+      setExpanded(willExpand);
+      if (!willExpand) toggle.scrollIntoView({ block: 'nearest' });
+    });
+    preview.addEventListener('focusin', (event) => {
+      if (!body.classList.contains('is-collapsed')) return;
+      if (event.target.getBoundingClientRect().bottom > preview.getBoundingClientRect().bottom) {
+        setExpanded(true);
+        event.target.scrollIntoView({ block: 'nearest' });
+      }
+    });
+    body.append(preview, toggle);
+    // ResizeObserver 不可用时 getCollapseObserver 返回 null：跳过观察（按钮保持初始 hidden，正文完整显示）
+    const collapseObserver = getCollapseObserver(listKey);
+    if (collapseObserver) collapseObserver.observe(content);
+    return { body, preview, toggle, setExpanded };
+  }
   let subscriptionFeedCurrentPage = 1;
   let subscriptionFeedCurrentUuid = '';
   let subscriptionFeedLoading = false;
@@ -31879,19 +33798,30 @@ function 注册自动保存编辑() {
     $('#sp_feeds_page_label').text(`第${subscriptionFeedCurrentDisplayPage}页`);
   }
   function renderSubscriptionFeedRenderedPages(options = {}) {
-    const $results = $('#sp_feeds_results').empty();
+    const $results = $('#sp_feeds_results');
+    const results = $results[0];
+    if (!results) return;
+    const expandedPosts = new Set(Array.from(
+      results.querySelectorAll('.xdex-collapsible > .xdex-collapsible-toggle[aria-expanded="true"]'),
+      (button) => button.closest('.xdex-history-item').dataset.feedThreadId
+    ));
+    releaseCollapseObserver('subscriptionFeed');
+    $results.empty();
     const displayPage = Math.max(0, Number(options.displayPage) || 0) || subscriptionFeedCurrentDisplayPage || subscriptionFeedHighestRenderedPage || 0;
     if (subscriptionFeedHighestRenderedPage <= 0) {
       $results.html('<div style="text-align:center;color:#999;padding:40px 0;">暂无订阅内容</div>');
       $('#sp_feeds_page_label').text('第0页');
       return;
     }
+    // 折叠判定与按钮显隐由共用折叠组件的观察器负责（见 buildCollapsibleContent）
     for (let page = 1; page <= subscriptionFeedHighestRenderedPage; page++) {
       const entry = subscriptionFeedRenderedPages[String(page)];
       if (!entry || !Array.isArray(entry.items)) break;
-      appendSubscriptionFeedPageSeparator($results[0], page);
-      entry.items.forEach((item) => {
-        $results[0].appendChild(buildSubscriptionFeedItemElement(item));
+      appendSubscriptionFeedPageSeparator(results, page);
+      entry.items.forEach((item, index) => {
+        const contentId = `xdex-feed-post-${page}-${index}`;
+        const expanded = expandedPosts.has(getSubscriptionFeedItemId(item));
+        results.appendChild(buildSubscriptionFeedItemElement(item, contentId, expanded));
       });
     }
     subscriptionFeedCurrentDisplayPage = Math.min(Math.max(1, displayPage), Math.max(1, subscriptionFeedHighestRenderedPage));
@@ -31950,7 +33880,7 @@ function 注册自动保存编辑() {
     $dropdown.find('.xdex-feed-option').removeClass('active').filter(`[data-uuid="${selected}"]`).addClass('active');
     return selected;
   }
-  function buildSubscriptionFeedItemElement(item) {
+  function buildSubscriptionFeedItemElement(item, contentId, expanded) {
     const threadId = Number(item.id) || 0;
     const wrapper = document.createElement('div');
     wrapper.className = 'xdex-history-item';
@@ -32045,9 +33975,15 @@ function 注册自动保存编辑() {
     const content = document.createElement('div');
     content.className = 'h-threads-content';
     const contentHtml = String(item.content || '');
-    if (contentHtml) content.innerHTML = contentHtml;
-    else content.textContent = '';
-    main.appendChild(content);
+    content.innerHTML = contentHtml;
+    // 订阅正文保留纯文本换行。接口同时给出 <br> 和换行字符时，只显示一次换行。
+    content.querySelectorAll('br').forEach((lineBreak) => {
+      const next = lineBreak.nextSibling;
+      if (next?.nodeType === Node.TEXT_NODE && next.data.startsWith('\n')) {
+        next.deleteData(0, 1);
+      }
+    });
+    main.appendChild(buildCollapsibleContent(content, 'subscriptionFeed', { contentId, expanded }).body);
     enhanceHistoryRenderedContent(content);
     // 脚注
     const footer = document.createElement('div');
@@ -32070,6 +34006,7 @@ function 注册自动保存编辑() {
     try { return JSON.parse(typeof data === 'string' ? data : '[]'); } catch (e) { return []; }
   }
   function renderSubscriptionFeedModule() {
+    releaseCollapseObserver('subscriptionFeed');
     const $results = $('#sp_feeds_results').empty();
     pruneExpiredSubscriptionFeedSessions();
     const uuid = populateSubscriptionFeedSelector();
@@ -32092,6 +34029,9 @@ function 注册自动保存编辑() {
     const $results = $('#sp_feeds_results');
     if (replace && subscriptionFeedHighestRenderedPage <= 0) {
       resetSubscriptionFeedRuntimeState(uuid);
+      // 清空容器前必须先断开观察器：该分支后续有提前 return（页序/seq/uuid 守卫、catch），
+      // 不走 renderSubscriptionFeedRenderedPages 时，观察器会继续持有已脱离文档的正文节点。
+      releaseCollapseObserver('subscriptionFeed');
       if ($results.length) $results.empty();
     }
     const expectedPage = getSubscriptionFeedNextRenderPage();
@@ -35190,25 +37130,184 @@ function initReplyParamScrollTo() {
       const hasPage = item && Number(item.lastReadReplyPage) >= 1;
       const targetPage = hasPage ? Math.max(1, Number(item.lastReadReplyPage)) : Math.max(1, Number(parsed.page) || 1);
       if (!/^\d{6,8}$/.test(target)) return;
-      // 阅读位置单调不降：lastReadReplyPage 恒 ≤ 当前页，正常情况等于当前 URL 页；
-      // 存量数据缺页码 → targetPage 回退为当前页，页内尝试即可（不跨页跳转）
-      const scrollTarget = () => document.querySelector('.h-threads-list [data-threads-id="' + target + '"]');
+      // ★★ 只允许"直接打开该页"时恢复；无缝翻页推进到的页**绝不**自动跳转。
+      //   （否则：在末页前一页读到底触发无缝翻页，末页锚点被追加进 DOM → 立刻被拉到页尾，
+      //     用户会看到页面凭空跳下去。）
+      //   两道闸门：
+      //     ① 目标页 ≠ 当前 URL 页 → 直接放弃（cross-page 一律不跳）；
+      //     ② 目标元素必须属于**当前页容器**（首页原生 DOM 无 data-cloned-page；
+      //        无缝追加的容器带 data-cloned-page=N），克隆页里的同名锚点不认。
+      const urlPage = Math.max(1, Number(parsed.page) || 1);
+      if (Number(targetPage) !== urlPage) return;
+      const inCurrentPageScope = (el) => {
+        if (!el) return false;
+        const container = el.closest('.h-threads-item-replies');
+        if (!container) return true;                      // 首页原生回复区（无包装容器）
+        const cloned = Number(container.getAttribute('data-cloned-page')) || 0;
+        return !cloned || cloned === urlPage;             // 克隆页：必须等于当前页
+      };
+      const scrollTarget = () => {
+        const all = document.querySelectorAll('.h-threads-list [data-threads-id="' + target + '"]');
+        for (let i = 0; i < all.length; i += 1) {
+          if (inCurrentPageScope(all[i])) return all[i];
+        }
+        return null;
+      };
+      // 无缝翻页发生即停止轮询：轮询只为等首屏渲染，绝不能跨到新追加的页
+      let stopped = false;
+      const stop = () => { stopped = true; };
+      try { document.addEventListener('SeamlessPageAppended', stop, { once: true }); } catch (e) {}
       let attempts = 0;
       const tryScroll = () => {
+        if (stopped) return;
         const el = scrollTarget();
         if (el) {
-          el.scrollIntoView({ block: 'center', behavior: 'auto' });
-          setTimeout(() => {
-            try {
-              if (el.isConnected) el.scrollIntoView({ block: 'center', behavior: 'auto' });
-            } catch (e) {}
-          }, 800);
+          // 宿主布局门闩（QwQNT 提供）：EX 在 dom-ready 之后才执行完，此时首屏高度仍在剧烈
+          // 变化（图片陆续加载），此刻定位的落点会被后续布局撑动，极端情况被夹到上限再归零
+          // → 表现为「先跳到页面底部、又回到顶部」。
+          // 门闩缺失时（真机实测时序上常见：主进程 executeJavaScript 晚于 EX 初始化）
+          // 由脚本自己等效等待——判据与宿主同构，避免依赖注入时序。
+          const waitLayoutStable = () => {
+            if (typeof window.__xdexWaitLayoutStable === 'function') {
+              return Promise.resolve(window.__xdexWaitLayoutStable()).catch(function () { return null; });
+            }
+            return new Promise(function (resolve) {
+              const started = Date.now();
+              const TICK = 120;
+              const DETAIL = 10;       // 连续 10 次（≈1.2s）高度不变
+              const MAX = 6000;
+              let lastH = -1;
+              let same = 0;
+              const timer = setInterval(function () {
+                const h = Math.max(
+                  document.documentElement ? document.documentElement.scrollHeight : 0,
+                  document.body ? document.body.scrollHeight : 0,
+                );
+                if (h === lastH) same += 1; else { lastH = h; same = 0; }
+                const elapsed = Date.now() - started;
+                if ((same >= DETAIL && elapsed >= DETAIL * TICK) || elapsed >= MAX) {
+                  clearInterval(timer);
+                  window.__xdexLayoutGateStats = { waited: elapsed, ticks: Math.round(elapsed / TICK), stable: same >= DETAIL, fallback: true };
+                  resolve({ waited: elapsed, stable: same >= DETAIL, h: h });
+                }
+              }, TICK);
+            });
+          };
+          const place = () => {
+            if (stopped) return;
+            stabilizeScrollAfterRestore(el, urlPage);
+          };
+          waitLayoutStable().then(place);
           return;
         }
-        if (++attempts <= 20) setTimeout(tryScroll, 300);
+        // 轮询窗口：只为等首屏渲染（约 2s）；不再覆盖"用户停留后触发翻页"的时段
+        if (++attempts <= 8) setTimeout(tryScroll, 250);
       };
       tryScroll();
     } catch (e) { /* 恢复失败不影响页面 */ }
+  }
+
+  // ★ 阅读位置恢复的稳定性收尾（initThreadHistoryReplyRestore 的配套）。
+  //
+  // 背景：原实现只等「元素出现」就 scrollIntoView，随后仅做一次固定 800ms 的二次居中。
+  // 但串页（尤其中后段页、图片多）在首屏之后还会持续变高：图片懒加载、无缝翻页的克隆页、
+  // 脚本自己的加宽/图片增强都会改变文档高度。高度变化会让滚动位置停在错误的像素上，
+  // 甚至在文档短暂变短时被夹到上限、再被浏览器归零——典型表现就是「先跳到底部、又回到页首」。
+  //
+  // 做法：以「布局稳定」而非「元素出现」为判据。
+  //   ① 记录当前位置是用户/脚本主动造成的（anchor）还是被动夹取的（clamp）；
+  //   ② 布局每次变化后，只要不是用户主动滚动，就重新把锚点元素居中对齐；
+  //   ③ 稳定判定 = 滚动高度连续 STABLE_MS 不变；超过 WATCH_MS 或用户首次手动滚动即收手。
+  function stabilizeScrollAfterRestore(anchorEl, urlPage) {
+    try {
+      if (!anchorEl || !anchorEl.isConnected) return;
+      if (window.__xdexScrollStabilizer) return; // 单例：同一文档只跟一次
+      const STABLE_MS = 1200;   // 高度保持不变多久算稳定
+      const WATCH_MS = 20000;   // 最长观察窗口，超时收手（不留常驻定时器）
+      const TICK_MS = 250;
+      const state = { anchorEl, urlPage, lastHeight: -1, stableSince: Date.now(), startedAt: Date.now(), stopped: false };
+      window.__xdexScrollStabilizer = state;
+
+      const docHeight = () => Math.max(
+        document.documentElement ? document.documentElement.scrollHeight : 0,
+        document.body ? document.body.scrollHeight : 0,
+      );
+      const inScope = () => {
+        if (!state.anchorEl || !state.anchorEl.isConnected) return false;
+        const container = state.anchorEl.closest('.h-threads-item-replies');
+        if (!container) return true;
+        const cloned = Number(container.getAttribute('data-cloned-page')) || 0;
+        return !cloned || cloned === state.urlPage;
+      };
+      const stop = (reason) => {
+        if (state.stopped) return;
+        state.stopped = true;
+        window.__xdexScrollStabilizer = null;
+        document.removeEventListener('scroll', onUserScroll, true);
+        if (state.timer) clearTimeout(state.timer);
+        window.__xdexRestoreReport = {
+          reason, finalY: Math.round(window.scrollY), docH: docHeight(),
+          elapsedMs: Date.now() - state.startedAt, realigns: state.realigns || 0,
+        };
+      };
+
+      // 用户一动手就交还控制权——绝不和用户抢滚动条。
+      // 注意：scrollIntoView 触发的 scroll 事件是**异步派发**的，用一个瞬时布尔标志
+      // （原来在 scrollIntoView 之前置 true、之后立刻置 false）根本挡不住，
+      // 结果自己的滚动被当成用户操作 → 47ms 就 user-scroll 中止（真机实测）。
+      // 改为时间窗：定位后 GUARD_MS 内到达的 scroll 一律视为自身造成。
+      const GUARD_MS = 600;
+      let ignoreUntil = 0;
+      let userTouched = false;
+      const onUserScroll = () => {
+        if (Date.now() < ignoreUntil) return;   // 自己造成的滚动不算
+        userTouched = true;
+        stop('user-scroll');
+      };
+      document.addEventListener('scroll', onUserScroll, true);
+
+      state.realigns = 0;
+      const apply = () => {
+        if (state.stopped || !inScope()) return;
+        ignoreUntil = Date.now() + GUARD_MS;
+        try {
+          state.anchorEl.scrollIntoView({ block: 'center', behavior: 'auto' });
+        } catch (e) {
+          try { state.anchorEl.scrollIntoView(); } catch (e2) {}
+        }
+        state.realigns += 1;
+      };
+
+      const tick = () => {
+        if (state.stopped) return;
+        if (userTouched) { stop('user-scroll'); return; }
+        if (Date.now() - state.startedAt > WATCH_MS) { stop('timeout'); return; }
+        const h = docHeight();
+        if (h !== state.lastHeight) {
+          // 高度变了：图片/克隆页/加宽把布局撑动，重新对齐锚点（不是只在 800ms 那一次）
+          state.lastHeight = h;
+          state.stableSince = Date.now();
+          apply();
+        } else if (Date.now() - state.stableSince >= STABLE_MS) {
+          apply();          // 收尾时再对齐一次，防止稳定前一帧刚好不在中间
+          stop('stable');
+          return;
+        }
+        state.timer = setTimeout(tick, TICK_MS);
+      };
+      if (state.anchorEl.isConnected) {
+        apply();          // 先立刻对齐一次（原实现此刻才开始对），再进入稳定性观察
+        state.lastHeight = docHeight();
+        // 图片加载会绕过 scrollHeight 的采样点：单独挂一次性监听，加载后立即重对齐
+        const imgs = Array.prototype.slice.call(document.images || [], 0, 60);
+        imgs.forEach((img) => {
+          if (img.complete) return;
+          img.addEventListener('load', () => { if (!state.stopped) { state.lastHeight = -1; } }, { once: true });
+          img.addEventListener('error', () => { if (!state.stopped) { state.lastHeight = -1; } }, { once: true });
+        });
+      }
+      state.timer = setTimeout(tick, TICK_MS);
+    } catch (e) { /* 稳定性收尾失败不影响页面 */ }
   }
   function initDisableAutoQuote() {
     const rParam = new URLSearchParams(location.search).get('r');
@@ -35404,6 +37503,12 @@ function initReplyParamScrollTo() {
     const cfg = getWebdavConfig();
     const $url = $('#sp_webdavUrl');
     if (!$url.length) return;
+    // ★ 存储水合未完成时 getWebdavConfig() 会返回空配置（gm-compat 的 GM_getValue 此时读不到值）。
+    //   这种情况下**不要回填**：否则输入框保持空，紧接着的 saveWebdavConfigFromPanel 会把
+    //   空串写进存储，把用户已保存的地址抹掉（与 injector.ts 记录的历史事故同源）。
+    const storageReady = (typeof window === 'undefined') || window.__xdexGmStorageReady !== false;
+    const hasSaved = !!(cfg && (cfg.url || cfg.username || cfg.password));
+    if (!storageReady && !hasSaved) return;
     if (!$url.val()) $url.val(cfg.url);
     if (!$('#sp_webdavUsername').val()) $('#sp_webdavUsername').val(cfg.username);
     if (!$('#sp_webdavPassword').val()) $('#sp_webdavPassword').val(cfg.password);
@@ -36091,6 +38196,8 @@ function initReplyParamScrollTo() {
       try { applyRemoteDefaultSubscriptionFeed(parsed.data.payload && parsed.data.payload.myScriptSettings); } catch (e) {
         console.warn('[webdav] 默认订阅号合并失败', e);
       }
+      // WebDAV 远端带了授权状态 → 以远端为准（同为"不必每端各授权一次"）
+      try { if (parsed.data.payload && parsed.data.payload.xdexConsent) applyImportedConsent(parsed.data.payload.xdexConsent); } catch (e) {}
       // 设置差异检测：手动同步弹窗让用户选择；自动同步按「本地是否默认」决定
       // 决策仅作用于 myScriptSettings 分区，其余数据分区一律双向合并
       let settingsDecision = 'download';
@@ -36203,7 +38310,12 @@ function initReplyParamScrollTo() {
       return { ok: true, direction: 'bidirectional' };
   }
   async function webdavSyncNow() {
-    saveWebdavConfigFromPanel(false);
+    // ★ 只在面板**真的渲染在 DOM 里**时才采信面板输入值。
+    //   原实现无条件调用 saveWebdavConfigFromPanel(false)，而该函数读的是
+    //   $('#sp_webdavUrl').val()：面板未渲染 / 尚未回填 / 存储水合未完成时读到空串或旧值，
+    //   会把用户已保存的新配置覆盖回去（实测症状：改了 WebDAV 地址保存后，一点同步就变回旧地址）。
+    //   与 injector.ts 的事故记录同源：不要在存储水合完成前读-改-写设置。
+    if ($('#sp_webdavUrl').length) saveWebdavConfigFromPanel(false);
     const cfg = getWebdavConfig();
     if (!cfg.url) {
       if (typeof toast === 'function') toast('请先填写 WebDAV 链接');
@@ -36227,6 +38339,7 @@ function initReplyParamScrollTo() {
     }
   }
   function webdavAutoSyncIfEnabled() {
+    if (typeof hasConsent === 'function' && !hasConsent('webdavSync')) return;   // 未授权 → 不自动同步（配置保留）
     const cfg = getWebdavConfig();
     if (!cfg.url || !cfg.autoSync) return;
     const now = webdavAutoNow();
@@ -36346,7 +38459,8 @@ function initReplyParamScrollTo() {
           e.stopPropagation();
           try {
             ensureWebdavConfigInPanel();
-            saveWebdavConfigFromPanel(false);
+            // 同上：面板存在才采信，避免空值/旧值覆盖已保存的配置
+            if ($('#sp_webdavUrl').length) saveWebdavConfigFromPanel(false);
             const cfg = getWebdavConfig();
             if (!cfg.url) {
               console.warn('[webdav] 检查连接：未填写链接');
@@ -36385,6 +38499,11 @@ function initReplyParamScrollTo() {
           return;
         }
         if (btn.id === 'btn_webdavSync') {
+          if (typeof hasConsent === 'function' && !hasConsent('webdavSync')) {
+            toast('WebDAV 同步未授权，请在「授权」中开启', 2400, { queue: false, key: 'consent-webdav' });
+            openConsentModal('webdavSync');
+            return;
+          }
           e.preventDefault();
           e.stopPropagation();
           btn.classList.add('xdex-icon-loading');
@@ -37943,6 +40062,10 @@ function initReplyParamScrollTo() {
         if (root) initExtendedContent(root);
     };
     deferStartupSteps([
+      // 切换自定义饼干时只在"当前域"对齐；跨域（nmbxd1.com ↔ nmbxd.com）由这里在载入时就地补上
+      // 授权：首次进入需要授权的版本 → 立刻弹窗（必须读完并点「完成」）；此后只在点「授权」或点灰色开关时打开
+      { label: 'startup.batch1.consent', run: () => { try { applyConsentGateStyles(); if (!isConsentTermsRead()) openConsentModal(null); } catch (e) {} }, meta: () => startupPerfDebug.summarizeRoot(document) },
+      { label: 'startup.batch1.sessionAlign', run: () => ensureSessionAlignedOnLoad(), meta: () => startupPerfDebug.summarizeRoot(document) },
       { label: 'startup.batch1.enableHDImageAndLayoutFix', run: () => { if (cfg.enableHDImageAndLayoutFix) enableHDImageAndLayoutFix(document); }, meta: () => startupPerfDebug.summarizeRoot(document) },
       { label: 'startup.batch1.enableHDImage', run: () => { if (cfg.enableHDImageAndLayoutFix) enableHDImage(document); }, meta: () => startupPerfDebug.summarizeRoot(document) },
       { label: 'startup.batch1.applyImageHideMode', run: () => { if (cfg.enableImageHideMode) applyImageHideMode(cfg.applyImageHideMode || 'default', document); }, meta: () => startupPerfDebug.summarizeRoot(document) },
