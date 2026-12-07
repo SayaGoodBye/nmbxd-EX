@@ -1,7 +1,7 @@
 ﻿// ==UserScript==
 // @name         X岛-EX
 // @namespace    https://github.com/SayaGoodBye/nmbxd-EX
-// @version      4.5.0
+// @version      4.6.0
 // @description  X岛-EX 网页端增强，移动端般的浏览体验：快捷切换饼干-发送前二次确认 / 添加页首页码 / 关闭图片水印 / 预览真实饼干 / 隐藏无标题-无名氏-版规 / 显示外部图床 / 自动刷新饼干 toast提示 / 无缝翻页-自动翻页 / 默认原图+控件 / 新标签打开串 / 优化引用弹窗 / 拓展引用格式 / 当页回复编号 / 扩展坞增强 / 拦截回复中间页 / 颜文字拓展 / 高亮PO主 / 发串UI调整 / 『分组标记饼干』 / 『屏蔽饼干』 / 『只看饼干』 / 『屏蔽关键词』- 隐藏-折叠 / 增强X岛匿名版 / 版块页快速回复 / 展开版块页长串 / 野生搜索酱 / unvcode-零宽空格模式 / 侧边栏收起 / 图片显示模式 / 图片自动压缩-非法图像格式（无GCT）GIF重编码 / 链接自动识别 / 使用数据-设置项-导入导出-剪贴板文件 / 常用串 / 浏览历史 / 发言历史 / 移动端订阅 / 阅图模式 / WebDAV同步 / 导出串 / 导入饼干。
 // @author       XY
 // @match        https://*.nmbxd1.com/*
@@ -39,7 +39,7 @@
 // @icon         https://image.nmb.best/image/2026-06-03/6a1fcea41fad3.png
 // @icon64       https://image.nmb.best/image/2026-06-03/6a1fced8e0e64.png
 // @license      WTFPL
-// @changelog    ### 新增\n\n- 新增自定义颜文字，可新增自定义颜文字或隐藏当前面板中的颜文字\n- 新增自定义饼干，可选择导入饼干 JSON/ 二维码图像 / 图像链接，仅发送时候可用\n\n### 优化\n\n- 版块页快捷回复后更新/添加对应串在浏览历史中的记录\n- 右键含 ?page=&r= 的链接可直接将对应消息添加入发言历史\n- 版块页/时间线中每个串的[回应]与浏览记录相关联而不是默认进入第一页\n- 记忆浏览过的串的阅读进度，打开时定位到对应位置\n\n### 修复\n\n- 修复导出时只有串首Po主饼干标记为Po的问题\n- 修复导出文件中每页都会包含串首的问题\n- 修复预览中文本较多时回复浮窗的拖拽把手错位的问题\n- 修复被删除的发言以墓碑形式出现在发言历史中的问题\n- 修复打开回复浮窗时候可能出现在页面左上角而非居中的问题\n- 修复深色模式下拓展引用浮窗中红名饼干不是红色的问题\n- 修复版块页快捷回复后增量更新丢失“名称”、链接没有自动识别的问题\n
+// @changelog    ### 新增\n\n - 应官方对第三方服务器交互的要求，新增授权弹窗，有关功能首次使用前需确认授权\n - 版块页与时间线页面新增「加入/更新浏览历史」按钮\n - 在串内末页时接管 F5 用以检查回复更新，如需整页刷新可使用 Ctrl+F5 \n\n ### 优化\n\n - 浏览历史/发言历史/订阅页的长主串默认折叠，避免占据版面过多（来自Github @kakenhides）\n - 颜文字面板中阻止滚轮事件穿透，避免浏览颜文字时误滚后方页面\n \n### 修复\n\n - 修复导入饼干导致的「未应用饼干」问题；导入饼干现在可作为鉴权饼干使用（可访问日记版等需要应用饼干的版块）；若导入饼干实际存在于登录账号饼干列表中，则共享发送冷却\n - 修复大图加载失败后无响应的问题，现在失败后会重试两次，均失败则回退到缩略图\n - 修复引用浮窗在展开变长后，拖拽条位置不正确的问题\n - 修复颜文字使用次数统计在开启 WebDAV 同步时发生倍增的问题\n - 修复在加载原图完成后激活图片容器时仍是缩略图大小的问题\n - 修复在浏览器占位图加载之后才成功加载出的图像保持占位图大小的问题
 // @note         特别感谢：icon由9HrD12x设计并绘制 >>No.68765505
 // @note         致谢：切饼代码移植自[XD-Enhance](https://greasyfork.org/zh-CN/scripts/438164-xd-enhance)
 // @note         致谢：外部图床代码二改自[显示x岛图片链接指向的图片](https://greasyfork.org/zh-CN/scripts/546024-%E6%98%BE%E7%A4%BAx%E5%B2%9B%E5%9B%BE%E7%89%87%E9%93%BE%E6%8E%A5%E6%8C%87%E5%90%91%E7%9A%84%E5%9B%BE%E7%89%87)
@@ -37162,13 +37162,42 @@ function initReplyParamScrollTo() {
         if (stopped) return;
         const el = scrollTarget();
         if (el) {
-          el.scrollIntoView({ block: 'center', behavior: 'auto' });
-          setTimeout(() => {
+          // 宿主布局门闩（QwQNT 提供）：EX 在 dom-ready 之后才执行完，此时首屏高度仍在剧烈
+          // 变化（图片陆续加载），此刻定位的落点会被后续布局撑动，极端情况被夹到上限再归零
+          // → 表现为「先跳到页面底部、又回到顶部」。
+          // 门闩缺失时（真机实测时序上常见：主进程 executeJavaScript 晚于 EX 初始化）
+          // 由脚本自己等效等待——判据与宿主同构，避免依赖注入时序。
+          const waitLayoutStable = () => {
+            if (typeof window.__xdexWaitLayoutStable === 'function') {
+              return Promise.resolve(window.__xdexWaitLayoutStable()).catch(function () { return null; });
+            }
+            return new Promise(function (resolve) {
+              const started = Date.now();
+              const TICK = 120;
+              const DETAIL = 10;       // 连续 10 次（≈1.2s）高度不变
+              const MAX = 6000;
+              let lastH = -1;
+              let same = 0;
+              const timer = setInterval(function () {
+                const h = Math.max(
+                  document.documentElement ? document.documentElement.scrollHeight : 0,
+                  document.body ? document.body.scrollHeight : 0,
+                );
+                if (h === lastH) same += 1; else { lastH = h; same = 0; }
+                const elapsed = Date.now() - started;
+                if ((same >= DETAIL && elapsed >= DETAIL * TICK) || elapsed >= MAX) {
+                  clearInterval(timer);
+                  window.__xdexLayoutGateStats = { waited: elapsed, ticks: Math.round(elapsed / TICK), stable: same >= DETAIL, fallback: true };
+                  resolve({ waited: elapsed, stable: same >= DETAIL, h: h });
+                }
+              }, TICK);
+            });
+          };
+          const place = () => {
             if (stopped) return;
-            try {
-              if (el.isConnected && inCurrentPageScope(el)) el.scrollIntoView({ block: 'center', behavior: 'auto' });
-            } catch (e) {}
-          }, 800);
+            stabilizeScrollAfterRestore(el, urlPage);
+          };
+          waitLayoutStable().then(place);
           return;
         }
         // 轮询窗口：只为等首屏渲染（约 2s）；不再覆盖"用户停留后触发翻页"的时段
@@ -37176,6 +37205,109 @@ function initReplyParamScrollTo() {
       };
       tryScroll();
     } catch (e) { /* 恢复失败不影响页面 */ }
+  }
+
+  // ★ 阅读位置恢复的稳定性收尾（initThreadHistoryReplyRestore 的配套）。
+  //
+  // 背景：原实现只等「元素出现」就 scrollIntoView，随后仅做一次固定 800ms 的二次居中。
+  // 但串页（尤其中后段页、图片多）在首屏之后还会持续变高：图片懒加载、无缝翻页的克隆页、
+  // 脚本自己的加宽/图片增强都会改变文档高度。高度变化会让滚动位置停在错误的像素上，
+  // 甚至在文档短暂变短时被夹到上限、再被浏览器归零——典型表现就是「先跳到底部、又回到页首」。
+  //
+  // 做法：以「布局稳定」而非「元素出现」为判据。
+  //   ① 记录当前位置是用户/脚本主动造成的（anchor）还是被动夹取的（clamp）；
+  //   ② 布局每次变化后，只要不是用户主动滚动，就重新把锚点元素居中对齐；
+  //   ③ 稳定判定 = 滚动高度连续 STABLE_MS 不变；超过 WATCH_MS 或用户首次手动滚动即收手。
+  function stabilizeScrollAfterRestore(anchorEl, urlPage) {
+    try {
+      if (!anchorEl || !anchorEl.isConnected) return;
+      if (window.__xdexScrollStabilizer) return; // 单例：同一文档只跟一次
+      const STABLE_MS = 1200;   // 高度保持不变多久算稳定
+      const WATCH_MS = 20000;   // 最长观察窗口，超时收手（不留常驻定时器）
+      const TICK_MS = 250;
+      const state = { anchorEl, urlPage, lastHeight: -1, stableSince: Date.now(), startedAt: Date.now(), stopped: false };
+      window.__xdexScrollStabilizer = state;
+
+      const docHeight = () => Math.max(
+        document.documentElement ? document.documentElement.scrollHeight : 0,
+        document.body ? document.body.scrollHeight : 0,
+      );
+      const inScope = () => {
+        if (!state.anchorEl || !state.anchorEl.isConnected) return false;
+        const container = state.anchorEl.closest('.h-threads-item-replies');
+        if (!container) return true;
+        const cloned = Number(container.getAttribute('data-cloned-page')) || 0;
+        return !cloned || cloned === state.urlPage;
+      };
+      const stop = (reason) => {
+        if (state.stopped) return;
+        state.stopped = true;
+        window.__xdexScrollStabilizer = null;
+        document.removeEventListener('scroll', onUserScroll, true);
+        if (state.timer) clearTimeout(state.timer);
+        window.__xdexRestoreReport = {
+          reason, finalY: Math.round(window.scrollY), docH: docHeight(),
+          elapsedMs: Date.now() - state.startedAt, realigns: state.realigns || 0,
+        };
+      };
+
+      // 用户一动手就交还控制权——绝不和用户抢滚动条。
+      // 注意：scrollIntoView 触发的 scroll 事件是**异步派发**的，用一个瞬时布尔标志
+      // （原来在 scrollIntoView 之前置 true、之后立刻置 false）根本挡不住，
+      // 结果自己的滚动被当成用户操作 → 47ms 就 user-scroll 中止（真机实测）。
+      // 改为时间窗：定位后 GUARD_MS 内到达的 scroll 一律视为自身造成。
+      const GUARD_MS = 600;
+      let ignoreUntil = 0;
+      let userTouched = false;
+      const onUserScroll = () => {
+        if (Date.now() < ignoreUntil) return;   // 自己造成的滚动不算
+        userTouched = true;
+        stop('user-scroll');
+      };
+      document.addEventListener('scroll', onUserScroll, true);
+
+      state.realigns = 0;
+      const apply = () => {
+        if (state.stopped || !inScope()) return;
+        ignoreUntil = Date.now() + GUARD_MS;
+        try {
+          state.anchorEl.scrollIntoView({ block: 'center', behavior: 'auto' });
+        } catch (e) {
+          try { state.anchorEl.scrollIntoView(); } catch (e2) {}
+        }
+        state.realigns += 1;
+      };
+
+      const tick = () => {
+        if (state.stopped) return;
+        if (userTouched) { stop('user-scroll'); return; }
+        if (Date.now() - state.startedAt > WATCH_MS) { stop('timeout'); return; }
+        const h = docHeight();
+        if (h !== state.lastHeight) {
+          // 高度变了：图片/克隆页/加宽把布局撑动，重新对齐锚点（不是只在 800ms 那一次）
+          state.lastHeight = h;
+          state.stableSince = Date.now();
+          apply();
+        } else if (Date.now() - state.stableSince >= STABLE_MS) {
+          apply();          // 收尾时再对齐一次，防止稳定前一帧刚好不在中间
+          stop('stable');
+          return;
+        }
+        state.timer = setTimeout(tick, TICK_MS);
+      };
+      if (state.anchorEl.isConnected) {
+        apply();          // 先立刻对齐一次（原实现此刻才开始对），再进入稳定性观察
+        state.lastHeight = docHeight();
+        // 图片加载会绕过 scrollHeight 的采样点：单独挂一次性监听，加载后立即重对齐
+        const imgs = Array.prototype.slice.call(document.images || [], 0, 60);
+        imgs.forEach((img) => {
+          if (img.complete) return;
+          img.addEventListener('load', () => { if (!state.stopped) { state.lastHeight = -1; } }, { once: true });
+          img.addEventListener('error', () => { if (!state.stopped) { state.lastHeight = -1; } }, { once: true });
+        });
+      }
+      state.timer = setTimeout(tick, TICK_MS);
+    } catch (e) { /* 稳定性收尾失败不影响页面 */ }
   }
   function initDisableAutoQuote() {
     const rParam = new URLSearchParams(location.search).get('r');

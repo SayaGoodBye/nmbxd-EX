@@ -19,7 +19,10 @@ const path = require('path');
 const vm = require('vm');
 
 const root = path.resolve(__dirname, '..');
-const builds = ['nmbxd-EX-Extension', 'nmbxd-EX-Extension-Firefox', 'nmbxd-EX-Extension-Firefox115'];
+// ⚠ FF115 已于 2026-11-27 暂停开发（见 AGENTS.md）：不再向其同步脚本与元数据，
+//   因此它的 gm-compat.js 版本会长期落后。这里只比对仍在维护的两个构建；
+//   FF115 若日后恢复，先把版本同步齐再把它加回本列表。
+const builds = ['nmbxd-EX-Extension', 'nmbxd-EX-Extension-Firefox'];
 const repoRoot = path.resolve(root, '..');
 
 function assert(cond, msg) { if (!cond) throw new Error(msg); }
