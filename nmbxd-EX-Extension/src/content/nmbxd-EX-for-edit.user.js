@@ -7901,12 +7901,128 @@ function alignSessionToCookieViaDocument(cookieValue) {
     via: 'document'
   };
 }
-// ===== 载入时自我修复：当前域若不是所选自定义饼干身份，就地补对齐 =====
-// 背景：JS 无法跨注册域写 cookie（nmbxd1.com 与 nmbxd.com 互不可见）。扩展端切换时已"四域同写"，
-// 这里只是兜底（站点重置过 cookie、或对齐曾部分失败）；脚本端跨域做不到，全靠这一步"到哪修哪"。
-// 幂等且便宜：非自定义饼干 / 饼干已删除 / 已对齐 → 读两次 cookie 即返回，不写任何东西。
-// 注意：**不提示刷新**——这次已渲染完的页面属于旧身份，但后续一切导航与发送都已是新身份，
-// 刷新只影响"那一张页面显示什么"，不影响正确性（用户已确认）。
+// ===== ThinkPHP 跳转提示的统一判定 =====
+// 实测（2026-12）：站点的**所有**错误/成功提示都用同一套模板：
+//   <title>跳转提示</title>
+//   <div class="system-message"><p class="error">具体原因</p> 页面自动 跳转 等待时间：N</div>
+// 例：switchTo 失败 → <p class="error">饼干不存在</p>（**HTTP 仍为 200**，所以 $.get 的
+//     成功回调照样触发——这正是"切换假成功、now-cookie 被写死"的根源）；
+//     /f/不存在的版块 → <p class="error">该板块不存在</p>；switchTo 成功 → <p class="success">饼干切换成功!</p>。
+// 因此只认 p.error / p.success，比逐个场景写关键字正则更稳（也顺带覆盖"未应用饼干"）。
+function parseThinkPhpResult(html) {
+  try {
+    const doc = new DOMParser().parseFromString(String(html || ''), 'text/html');
+    const err = doc.querySelector('p.error');
+    const suc = doc.querySelector('p.success');
+    if (err) return { ok: false, message: String(err.textContent || '').trim() };
+    if (suc) return { ok: true, message: String(suc.textContent || '').trim() };
+    return { ok: null, message: '' };   // 非跳转页（正常页面）
+  } catch (e) {
+    return { ok: null, message: '' };
+  }
+}
+// 读会话里 userhash 的**原始值**（不解码）。
+// ⚠ 绝不能用 decodeURIComponent：站点写的是**原始二进制字节的百分号编码**
+//   （如 %99x%8F%C4%C7...），其中 %99 / %8F 不是合法 UTF-8 序列 → decodeURIComponent 必抛 URIError。
+//   实测：document.cookie 原值 === 导出页取到的值（逐字节相同，SHA-256 也相同），所以直接比原值即可。
+// 返回 null 有两种含义（必须区分，否则会误判"会话丢失"而每页重复切换）：
+//   ① 确实没有 userhash；② userhash 存在但 HttpOnly（JS 读不到）。本环境实测可读（非 HttpOnly）。
+function readRawUserhashFromCookie() {
+  const m = String(document.cookie || '').match(/(?:^|;\s*)userhash=([^;]*)/);
+  return m ? m[1] : null;
+}
+// 站点饼干的连续失败计数：用于熔断，避免"饼干真的不可用"时每页都重切 + reload 造成死循环。
+// 只存内存（不落盘）：刷新后重置，属预期——熔断只需覆盖单次会话内的短时反复。
+const siteCookieAlignFailures = new Map();
+const SITE_COOKIE_ALIGN_MAX_FAIL = 2;
+function noteSiteCookieAlignFailure(id) {
+  const key = String(id || '');
+  if (!key) return 0;
+  const n = (siteCookieAlignFailures.get(key) || 0) + 1;
+  siteCookieAlignFailures.set(key, n);
+  return n;
+}
+function clearSiteCookieAlignFailure(id) {
+  const key = String(id || '');
+  if (key) siteCookieAlignFailures.delete(key);
+}
+// 当前页面是否是「未应用饼干」拒绝页（P3：切换成功后需要刷新一次才能真正恢复访问）。
+// 判据放宽：既认 ThinkPHP 的 p.error 正文，也认整页正文——实测无法稳定复现，两种形态都要覆盖。
+function isNotAppliedCookiePage() {
+  try {
+    const errNode = document.querySelector('p.error');
+    const errText = errNode ? String(errNode.textContent || '') : '';
+    if (/未应用饼干|用户中心应用饼干/.test(errText)) return true;
+    const bodyText = document.body ? String(document.body.textContent || '') : '';
+    return /未应用饼干|用户中心应用饼干/.test(bodyText);
+  } catch (e) {
+    return false;
+  }
+}
+// ===== 载入时自我修复（站点饼干）：① 本地记录 与 ② 会话身份 的比对 =====
+// 解决的问题（用户实测）：浏览器重启后首次打开 nmbxd 页面即访问需鉴权的页面 → 「未应用饼干」。
+//   根因是 autoApplyFirstCookieIfNeeded 只看**本地** now-cookie（GM 持久存储，重启后仍在），
+//   只要它在列表里就直接 return，从不校验**会话**（document.cookie 的 userhash，可能已随浏览器清空）；
+//   而站点饼干又没有对应的"载入时对齐"（ensureSessionAlignedOnLoad 只处理自定义饼干）。
+//   用户观察证实：**只要做过 switchTo，后续浏览就不会再出现该提示** → 缺的就是这一次切换。
+// 语义：只"修复"、不"改选"。目标恒为 now-cookie（用户的明确选择），绝不擅自换成第一枚。
+//   这也是它替代不了 autoApply 的原因：now-cookie 为空时（从未选过）本函数什么都不做，交给 autoApply。
+// 开销：会话与本地一致时 0 次 switchTo（最多 1 次导出页 GET，且命中 siteCookieValueCache 时连 GET 都省）。
+function ensureSiteCookieSessionOnLoad() {
+  try {
+    const sel = getCurrentCookie();
+    // 自定义饼干走 ensureSessionAlignedOnLoad（另一套：写入自定义身份，与站点 switchTo 无关）
+    if (!sel || isCustomCookie(sel)) return null;
+    const id = String(sel.id || '').trim();
+    if (!id) return null;
+    // 饼干可能已被账号侧删除：不在这里处理，交给 refreshCookies 的 stale-reset → autoApply 重新选
+    const list = getCookiesList();
+    if (!list || !list[id]) return null;
+    // 熔断：同一枚连续失败多次说明它在账号侧确实不可用（或未应用），再切多少次都没用，
+    // 继续自动处理只会每页 reload 造成死循环 —— 停手并让用户自己决断。
+    if ((siteCookieAlignFailures.get(id) || 0) >= SITE_COOKIE_ALIGN_MAX_FAIL) return null;
+    const raw = readRawUserhashFromCookie();
+    // 读不到（HttpOnly / 跨容器写入）：**不做判断也不切换**。
+    // 此时无法区分"确实没有"与"读不到"，贸然认为丢失会导致每页都切一次（无谓请求）。
+    if (raw === null) return null;
+    return Promise.resolve(fetchSiteCookieUserhashValue(sel)).then((want) => {
+      if (!want) return null;              // 导出页取不到（登录墙/网络）→ 不动
+      if (String(raw) === String(want)) {  // 会话与本地记录一致：无事可做
+        clearSiteCookieAlignFailure(id);
+        return null;
+      }
+      // 不一致（会话丢失或残留别的身份）→ 按用户的选择补一次 switchTo
+      return Promise.resolve(switch_cookie(sel, { silent: true })).then(() => {
+        const after = readRawUserhashFromCookie();
+        if (after !== null && String(after) === String(want)) {
+          clearSiteCookieAlignFailure(id);
+          // P3：当前页若正是「未应用饼干」拒绝页，切换后必须刷新一次才能恢复访问。
+          // sessionStorage 一次性标记防循环（刷新后不再重复刷新）。
+          try {
+            if (isNotAppliedCookiePage() && !sessionStorage.getItem('xdex-not-applied-reloaded')) {
+              sessionStorage.setItem('xdex-not-applied-reloaded', '1');
+              location.reload();
+            }
+          } catch (e) {}
+        } else {
+          const n = noteSiteCookieAlignFailure(id);
+          if (n >= SITE_COOKIE_ALIGN_MAX_FAIL) {
+            try {
+              toast('饼干「' + abbreviateName(sel.name) + '」多次切换未生效：可能尚未在其所属账号的用户中心应用，或已失效。请自行确认后重选', 5000, { queue: false, key: 'site-cookie-align-fail' });
+            } catch (e) {}
+          }
+        }
+      }).catch(() => { noteSiteCookieAlignFailure(id); });
+    }).catch(() => null);
+  } catch (e) {
+    return null;
+  }
+}
+// 成功切到某饼干后调用：清掉熔断计数与一次性 reload 标记，让后续页面恢复正常的自动校验。
+function resetSiteCookieAlignState() {
+  try { siteCookieAlignFailures.clear(); } catch (e) {}
+  try { sessionStorage.removeItem('xdex-not-applied-reloaded'); } catch (e) {}
+}
 function ensureSessionAlignedOnLoad() {
   try {
     const sel = getCurrentCookie();
@@ -9020,7 +9136,27 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
     //     两者的回调方法不同（.then vs .done/.fail），因此统一收敛成 Promise 再处理——
     //     早先在这里直接链 .done/.fail 会抛 `runSwitch.done is not a function`，导致切回站点饼干整个中断。
     const hasJarApi = (typeof getJarCookieApi === 'function') && !!getJarCookieApi();
-    const switchRequest = () => $.get(`${location.origin}/Member/User/Cookie/switchTo/id/${cookie.id}.html`);
+    // ★ 必须校验响应体：站点在失败时**仍返回 HTTP 200**（实测 id 不存在 → 200 + <p class="error">饼干不存在</p>），
+    //   jQuery 的 $.get 只按状态码判成败，因此旧写法会把"饼干不存在 / 未应用"当成切换成功，
+    //   于 onSwitchOk 里把 now-cookie 写死成这枚饼干 —— 之后 autoApplyFirstCookieIfNeeded
+    //   见"本地有记录"就直接 return，再也不会重切，会话永远建立不起来 → 每页都提示「未应用饼干」。
+    //   这正好解释"只有第一枚出问题"：第一枚是唯一会被自动写进 now-cookie 的那枚。
+    const switchRequest = () => new Promise((resolve, reject) => {
+      $.get(`${location.origin}/Member/User/Cookie/switchTo/id/${cookie.id}.html`)
+        .done((text) => {
+          const res = parseThinkPhpResult(text);
+          if (res.ok === false) {
+            xdexDbg('switchTo:RESP-ERROR', { id: cookie.id, msg: res.message });
+            reject(new Error(res.message || '饼干切换失败'));
+            return;
+          }
+          resolve(text);
+        })
+        .fail((xhr) => {
+          xdexDbg('switchTo:HTTP-FAIL', { id: cookie.id, status: xhr && xhr.status });
+          reject(new Error('切换请求失败（HTTP ' + ((xhr && xhr.status) || '?') + '）'));
+        });
+    });
     const runSwitch = (hasJarApi && typeof releaseSessionAlignment === 'function')
       ? releaseSessionAlignment().then(switchRequest, switchRequest)
       : switchRequest();
@@ -9029,6 +9165,8 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
     //   从而弹出假失败提示并调用 onFail；jQuery 时代的 .done/.fail 不会这样串。
     const onSwitchOk = () => {
       try {
+        // 切换成功：清掉熔断计数与一次性 reload 标记，恢复后续页面的自动校验
+        resetSiteCookieAlignState();
         if (!silent) toast('切换成功! 当前饼干为 '+abbreviateName(cookie.name));
         xdexDbg('LAST_USED:write', { kind: 'site', id: cookie.id, name: abbreviateName(cookie.name || '') });
         GM_setValue('now-cookie',cookie);
@@ -9048,9 +9186,13 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
         try { console.warn('[xdex] switch_cookie 成功后处理异常（切换本身已成功）：', e && e.message ? e.message : e); } catch (e2) {}
       }
     };
-    const onSwitchFail = () => {
-      if (!silent) toast('切换失败，请重试', 0, { type: 'error' });
-      xdexDbg('switchTo:FAIL', { id: cookie.id, name: abbreviateName(cookie.name || '') });
+    const onSwitchFail = (err) => {
+      // 把服务器给的真实原因带出来（旧实现只说"切换失败，请重试"，把「饼干不存在 / 未应用」等关键信息丢了）
+      const reason = err && err.message ? String(err.message) : '';
+      if (!silent) {
+        toast(reason ? ('切换失败：' + reason) : '切换失败，请重试', 0, { type: 'error' });
+      }
+      xdexDbg('switchTo:FAIL', { id: cookie.id, name: abbreviateName(cookie.name || ''), reason });
       onFail && onFail();
     };
     Promise.resolve(runSwitch).then(onSwitchOk, onSwitchFail);
@@ -40066,6 +40208,11 @@ function initReplyParamScrollTo() {
       // 授权：首次进入需要授权的版本 → 立刻弹窗（必须读完并点「完成」）；此后只在点「授权」或点灰色开关时打开
       { label: 'startup.batch1.consent', run: () => { try { applyConsentGateStyles(); if (!isConsentTermsRead()) openConsentModal(null); } catch (e) {} }, meta: () => startupPerfDebug.summarizeRoot(document) },
       { label: 'startup.batch1.sessionAlign', run: () => ensureSessionAlignedOnLoad(), meta: () => startupPerfDebug.summarizeRoot(document) },
+      // 站点饼干的载入时对齐（与上面的自定义饼干对齐互补）：
+      // 浏览器重启后 now-cookie 仍在（GM 持久）但会话 userhash 可能已被清，
+      // 若不在此补一次 switchTo，首次访问需鉴权的页面会直接「未应用饼干」。
+      // 触发范围 = 所有 nmbxd 页面（首开即修，最保险）；一致性时零 switchTo。
+      { label: 'startup.batch1.siteSessionAlign', run: () => ensureSiteCookieSessionOnLoad(), meta: () => startupPerfDebug.summarizeRoot(document) },
       { label: 'startup.batch1.enableHDImageAndLayoutFix', run: () => { if (cfg.enableHDImageAndLayoutFix) enableHDImageAndLayoutFix(document); }, meta: () => startupPerfDebug.summarizeRoot(document) },
       { label: 'startup.batch1.enableHDImage', run: () => { if (cfg.enableHDImageAndLayoutFix) enableHDImage(document); }, meta: () => startupPerfDebug.summarizeRoot(document) },
       { label: 'startup.batch1.applyImageHideMode', run: () => { if (cfg.enableImageHideMode) applyImageHideMode(cfg.applyImageHideMode || 'default', document); }, meta: () => startupPerfDebug.summarizeRoot(document) },

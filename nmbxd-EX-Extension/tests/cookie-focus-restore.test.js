@@ -40,6 +40,9 @@ function extractFn(name) {
 
 const fnSrc = extractFn('switch_cookie');
 const rfSrc = extractFn('restorePostTextareaFocus');
+// switchRequest 现在会校验响应体（站点失败时仍返回 HTTP 200 + <p class="error">），
+// 因此沙箱里必须同时具备该判定函数，否则纯逻辑用例会因 ReferenceError 假失败。
+const parseSrc = extractFn('parseThinkPhpResult');
 
 // ─────────── ① 选项存在且位置正确 ───────────
 test('switch_cookie 支持 focusBackNow 选项', () => {
@@ -99,7 +102,7 @@ test('请求挂起时焦点已回归（模拟网络延迟）', () => {
     },
   };
   vm.createContext(sandbox);
-  vm.runInContext(rfSrc + '\n' + fnSrc + '\nthis.switch_cookie = switch_cookie;', sandbox);
+  vm.runInContext(parseSrc + '\n' + rfSrc + '\n' + fnSrc + '\nthis.switch_cookie = switch_cookie;', sandbox);
 
   sandbox.switch_cookie({ id: 'abc', name: 'X' }, { silent: true, focusBackNow: true });
   assert(focused === 1, `发起请求后焦点应已回归 1 次，实际 ${focused}（请求尚未完成）`);
@@ -123,7 +126,7 @@ test('未传 focusBackNow 时不得提前聚焦（保持既有调用方行为）
     $: { get: () => { const o = { done: () => o, fail: () => o }; return o; } },
   };
   vm.createContext(sandbox);
-  vm.runInContext(rfSrc + '\n' + fnSrc + '\nthis.switch_cookie = switch_cookie;', sandbox);
+  vm.runInContext(parseSrc + '\n' + rfSrc + '\n' + fnSrc + '\nthis.switch_cookie = switch_cookie;', sandbox);
   sandbox.switch_cookie({ id: 'abc', name: 'X' }, { silent: true });
   assert(focused === 0, `未开启 focusBackNow 时不应提前聚焦，实际 ${focused}`);
 });
