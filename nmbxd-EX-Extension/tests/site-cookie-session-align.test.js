@@ -62,7 +62,9 @@ test('★ 必须挂进启动批次（不依赖有回复框的页面）', () => {
 
 test('★ 目标恒为 now-cookie（只修复、不改选）', () => {
   const body = fnBody('function ensureSiteCookieSessionOnLoad(');
-  assert(/getCurrentCookie\(\)/.test(body), 'must read the user-selected cookie via getCurrentCookie()');
+  // 现在走带日志版本（getCurrentCookieLogged），语义仍是"读用户选择的那枚"
+  assert(/getCurrentCookie(?:Logged\([^)]*\))?\(\)/.test(body) || /getCurrentCookieLogged\(/.test(body),
+    'must read the user-selected cookie (getCurrentCookie / getCurrentCookieLogged)');
   assert(!/ids\[0\]/.test(body), 'must NOT fall back to the first cookie (that is autoApply behavior)');
   assert(/switch_cookie\(sel/.test(body), 'must switch back to sel (the user choice)');
 });
@@ -74,8 +76,10 @@ test('自定义饼干必须排除（走另一套对齐）', () => {
 
 test('已从列表删除的饼干必须交给 refreshCookies 处理', () => {
   const body = fnBody('function ensureSiteCookieSessionOnLoad(');
-  assert(/getCookiesList\(\)/.test(body) && /list\[id\]/.test(body),
-    'must bail out when the cookie is no longer in the list');
+  // 同样允许带日志版本（getCookiesListLogged）
+  assert(/getCookiesList(?:Logged\([^)]*\))?\(\)/.test(body) || /getCookiesListLogged\(/.test(body),
+    'must consult the cached cookie list');
+  assert(/list\[id\]/.test(body), 'must bail out when the cookie is no longer in the list');
 });
 
 // ─────────── P0-a：原始字符串比较 ───────────
@@ -99,8 +103,12 @@ test('P0 比对不得经过 getCurrentBrowserUserhash（它会解码）', () => 
 // ─────────── P0-b：读不到时不误判 ───────────
 test('★★ document.cookie 读不到时必须跳过（不切换）', () => {
   const body = fnBody('function ensureSiteCookieSessionOnLoad(');
-  assert(/raw === null\)\s*return null/.test(body.replace(/\s+/g, ' ')),
-    'must return without switching when raw is null (cannot distinguish missing vs HttpOnly)');
+  // 现在分支体是 { 记 align:skip; return null; }（加了诊断日志），不能只匹配单行写法
+  const m = body.match(/if\s*\(\s*raw === null\s*\)\s*\{([\s\S]*?)\n\s{4}\}/);
+  assert(m, 'must have a dedicated `raw === null` branch');
+  assert(/return null/.test(m[1]), 'that branch must return without switching');
+  assert(!/switch_cookie/.test(m[1]),
+    'must NOT switch when the session value is unreadable (cannot tell missing from HttpOnly)');
 });
 
 // ─────────── P0-c：熔断 ───────────
@@ -108,8 +116,12 @@ test('★ 同一饼干连续失败 ≥2 次必须熔断', () => {
   assert(/SITE_COOKIE_ALIGN_MAX_FAIL\s*=\s*2/.test(src), 'threshold must be 2');
   const body = fnBody('function ensureSiteCookieSessionOnLoad(');
   assert(/siteCookieAlignFailures\.get\(id\)/.test(body), 'must consult the failure counter');
-  assert(/>= SITE_COOKIE_ALIGN_MAX_FAIL\)\s*return null/.test(body.replace(/\s+/g, ' ')),
-    'must stop auto-aligning once the threshold is reached');
+  // 现在把计数存进 failCount 再比较（并附 align:skip 日志），故按"比较 + return null"复合匹配
+  assert(/if\s*\(\s*failCount\s*>=\s*SITE_COOKIE_ALIGN_MAX_FAIL\s*\)/.test(body),
+    'must compare the counter against the threshold');
+  const m = body.match(/if\s*\(\s*failCount\s*>=\s*SITE_COOKIE_ALIGN_MAX_FAIL\s*\)\s*\{([\s\S]*?)\n\s{4}\}/);
+  assert(m && /return null/.test(m[1]), 'breaker branch must return without aligning');
+  assert(m && !/switch_cookie/.test(m[1]), 'breaker must NOT switch');
 });
 
 test('成功切换后必须清除熔断计数', () => {
@@ -159,22 +171,81 @@ test('parseThinkPhpResult 必须优先 p.error，其次 p.success', () => {
   assert(/ok: null/.test(body), 'must return null for non-jump pages (normal page)');
 });
 
-// ─────────── P3：一次性 reload ───────────
-test('★ 未应用饼干页 + 切换成功 → 一次性 reload', () => {
+// ─────────── P3：自动刷新**暂时停用**（保留日志） ───────────
+test('★★ 自动刷新必须处于停用状态（否则控制台日志会被清空）', () => {
   const body = fnBody('function ensureSiteCookieSessionOnLoad(');
-  assert(/isNotAppliedCookiePage\(\)/.test(body), 'must detect the not-applied page');
-  assert(/location\.reload\(\)/.test(body), 'must reload once so the current visit recovers');
-  assert(/xdex-not-applied-reloaded/.test(body), 'must guard with a one-shot flag to avoid reload loops');
-  assert(/sessionStorage/.test(body), 'one-shot flag must live in sessionStorage');
+  // 用户实测反馈：出现「必须领取饼干才能访问」/「未应用饼干」时若直接 reload，
+  // 控制台被清空 → [xdex-cookie] 整套诊断日志留不下来，等于毁掉唯一现场。
+  // 因此要求：代码里不得有活跃的 location.reload()；只保留注释形式的原逻辑。
+  assert(/autoReloadDisabled:\s*true/.test(body), 'must mark the check as auto-reload-disabled');
+  assert(/align:RELOAD-SKIPPED/.test(body), 'must log that the reload was skipped');
+  assert(!/^\s*location\.reload\(\)/m.test(body), 'must NOT call location.reload() (would wipe console logs)');
 });
 
-test('isNotAppliedCookiePage 必须同时覆盖 p.error 与页面正文', () => {
+test('停用后仍必须评估并记录「是否拒绝页」', () => {
+  const body = fnBody('function ensureSiteCookieSessionOnLoad(');
+  assert(/isNotAppliedCookiePage\(\)/.test(body), 'must still evaluate whether this is the reject page');
+  assert(/align:RELOAD-CHECK/.test(body), 'must still log the reject-page check (key evidence)');
+});
+
+test('★★ isNotAppliedCookiePage 必须以「跳转提示」标题为前提（防正常页误判）', () => {
   const i = src.indexOf('function isNotAppliedCookiePage(');
   assert(i >= 0, 'isNotAppliedCookiePage must exist');
-  const body = src.slice(i, src.indexOf('\n}', i) + 2);
+  const body = src.slice(i, i + 2400);
+  // 实测日志（www.nmbxd1.com-1796973994473.log）：正常版块页全部被判成 true，
+  // 原因是旧实现直接扫整页 textContent，侧边栏/菜单文案恰好含关键字。
+  // 修复：必须先确认是站点的 ThinkPHP 跳转页（<title> 含「跳转提示」）。
+  assert(/isJumpPage/.test(body), 'must compute isJumpPage');
+  assert(/\/跳转提示\//.test(body), 'must match the ThinkPHP jump-page title');
+  assert(/isJumpPage\s*&&\s*\/未应用饼干/.test(body) || /isJumpPage\s*&&/.test(body),
+    'the wording check must be gated by isJumpPage');
+  // 反例守卫：不得再出现"无前提直接扫正文"的写法
+  assert(!/const hitByBody = !hitByError && \/未应用饼干/.test(body),
+    'must not scan the whole body without the jump-page gate (that caused the false positives)');
+});
+
+test('isNotAppliedCookiePage 必须覆盖 p.error 与页面正文', () => {
+  const i = src.indexOf('function isNotAppliedCookiePage(');
+  const body = src.slice(i, i + 3000);
   assert(/p\.error/.test(body), 'must check the ThinkPHP error node');
-  assert(/body\.textContent/.test(body), 'must also check the page body (form unknown in the wild)');
+  assert(/body\.textContent/.test(body), 'must also check the page body');
   assert(/未应用饼干/.test(body), 'must match the server wording');
+  assert(/必须登入领取饼干后才可以访问/.test(body), 'must match the FULL login-cookie sentence');
+});
+
+test('★ 必须用完整句子而非关键词（防侧边栏文案误撞）', () => {
+  const i = src.indexOf('function isNotAppliedCookiePage(');
+  const body = src.slice(i, i + 3000);
+  // 实测：正常页 side bar 含"应用饼干"字样曾被撞上。改用完整句子。
+  assert(/LOGIN_WALL_SENTENCE/.test(body), 'must define the full-sentence constant');
+  assert(/indexOf\(LOGIN_WALL_SENTENCE\)/.test(body), 'must use indexOf with the full sentence');
+});
+
+test('★ bodyHead 必须缩短到 80 字符（防浏览器导出截断）', () => {
+  const i = src.indexOf("xdexCookieLog('notApplied:CHECK'");
+  assert(i >= 0, 'notApplied:CHECK log must exist');
+  const seg = src.slice(i, i + 700);
+  assert(/bodyHead:\s*bodyFull\.slice\(0,\s*80\)/.test(seg),
+    'bodyHead must be capped at 80 chars (DevTools truncates long values, breaking the JSON line)');
+  assert(/errText:\s*errText\.slice\(0,\s*80\)/.test(seg), 'errText must also be capped');
+});
+
+test('★ 必须区分 login-wall 与 not-applied', () => {
+  const i = src.indexOf("xdexCookieLog('notApplied:CHECK'");
+  const seg = src.slice(i, i + 700);
+  assert(/kind:/.test(seg), 'must classify the rejection kind');
+  assert(/'login-wall'/.test(seg) && /'not-applied'/.test(seg),
+    'must distinguish login-wall (no client remedy) from not-applied (switch may help)');
+});
+
+test('★ align:IN 必须记录预期后续节点（判断链路是否中断）', () => {
+  const i = src.indexOf("xdexCookieLog('align:IN'");
+  assert(i >= 0, 'align:IN must exist');
+  const seg = src.slice(i, i + 900);
+  assert(/expect:/.test(seg), 'must record the expected downstream nodes');
+  ['export:FETCH', 'align:VERDICT', 'switch_cookie:IN', 'align:AFTER'].forEach((n) => {
+    assert(seg.indexOf(n) !== -1, 'expect list must include ' + n);
+  });
 });
 
 // ─────────── 端到端语义模拟 ───────────
