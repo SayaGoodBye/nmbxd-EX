@@ -12,7 +12,14 @@
     '__xdexSetUpdateCheckState',
     '__xdexPatchUpdateCheckState',
     '__xdexGetPostHistoryDebug',
-    '__xdexClearPostHistoryDebug'
+      '__xdexClearPostHistoryDebug',
+      // 饼干链路诊断日志（脚本在隔离世界，页面看不到它的 window）
+      '__xdexCookieLog',
+      '__xdexCookieLogClear',
+      '__xdexCookieLogCount',
+      '__xdexCookieLogDisable',
+      '__xdexCookieLogEnable',
+      '__xdexCookieLogStatus'
   ]);
   let userscriptInitContent = null;
   let wrappedInitContent = null;

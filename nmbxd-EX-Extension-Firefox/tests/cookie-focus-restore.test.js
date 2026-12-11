@@ -142,8 +142,8 @@ test('快捷菜单与原生下拉两条路径都启用即时恢复', () => {
   assert(/restorePostTextareaFocus\(\);\s*\}\s*\);\s*\n\s*menu\.appendChild/.test(src) ||
          /closeCookieShortcutMenu\(\);\s*\n\s*if \(typeof restorePostTextareaFocus === 'function'\) restorePostTextareaFocus\(\);/.test(src),
     '快捷菜单点击后应先关菜单再即时恢复焦点');
-  assert(/switch_cookie\(l\[sel\], \{ focusBackNow: true \}\)/.test(src),
-    '原生下拉 change 应传 focusBackNow: true');
+  assert(/switch_cookie\(l\[sel\], \{ focusBackNow: true(?:, [^}]*)? \}\)/.test(src),
+    '原生下拉 change 应传 focusBackNow: true（可附带 caller 等诊断字段）');
 });
 
 // ─────────── ⑤ 切回站点饼干：串行化后不得因回调形态不同而中断 ───────────
