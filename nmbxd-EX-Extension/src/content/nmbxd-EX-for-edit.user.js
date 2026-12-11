@@ -1,7 +1,7 @@
 ﻿// ==UserScript==
 // @name         X岛-EX
 // @namespace    https://github.com/SayaGoodBye/nmbxd-EX
-// @version      4.6.0
+// @version      4.6.1
 // @description  X岛-EX 网页端增强，移动端般的浏览体验：快捷切换饼干-发送前二次确认 / 添加页首页码 / 关闭图片水印 / 预览真实饼干 / 隐藏无标题-无名氏-版规 / 显示外部图床 / 自动刷新饼干 toast提示 / 无缝翻页-自动翻页 / 默认原图+控件 / 新标签打开串 / 优化引用弹窗 / 拓展引用格式 / 当页回复编号 / 扩展坞增强 / 拦截回复中间页 / 颜文字拓展 / 高亮PO主 / 发串UI调整 / 『分组标记饼干』 / 『屏蔽饼干』 / 『只看饼干』 / 『屏蔽关键词』- 隐藏-折叠 / 增强X岛匿名版 / 版块页快速回复 / 展开版块页长串 / 野生搜索酱 / unvcode-零宽空格模式 / 侧边栏收起 / 图片显示模式 / 图片自动压缩-非法图像格式（无GCT）GIF重编码 / 链接自动识别 / 使用数据-设置项-导入导出-剪贴板文件 / 常用串 / 浏览历史 / 发言历史 / 移动端订阅 / 阅图模式 / WebDAV同步 / 导出串 / 导入饼干。
 // @author       XY
 // @match        https://*.nmbxd1.com/*
@@ -4784,6 +4784,7 @@ $('#favorite-thread-inputs-container').off('click', '.favorite-thread-delete').o
             updateDropdownUI(getCookiesList());
             const cur = getCurrentCookie();
             if (isCustomCookie(cur) && cur.name === name) {
+              xdexCookieLog('now-cookie:WRITE', { by: 'remove-custom-cookie', to: null });
               GM_setValue('now-cookie', null);
               updateCurrentCookieDisplay(null);
             }
@@ -7082,8 +7083,44 @@ ${markedSwatchHtml}
    * tag 5. 手动切换饼干 + 自动刷新饼干
    * -------------------------------------------------- */
   const abbreviateName = n => n.replace(/\s*-\s*\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}$/, '');
+  // 饼干列表缓存的写入时刻：用于判断 P0 判断所依据的列表是否陈旧
+  // （getCookiesList 读的是 GM 存储缓存，不是实时请求；只有 refreshCookies 会更新它）。
+  const COOKIES_CACHE_AT_KEY = 'xdex-cookies-cache-at';
   const getCookiesList   = () => GM_getValue('cookies', {});
+  // 读缓存并打日志：P0/autoApply 都靠这份缓存判断"饼干是否还在列表里"，
+  // 若缓存陈旧（例如账号侧已删/已换而本机没刷新过），判断就会错。
+  const getCookiesListLogged = (where) => {
+    const list = getCookiesList();
+    try {
+      const ids = Object.keys(list || {});
+      const at = Number(GM_getValue(COOKIES_CACHE_AT_KEY, 0)) || 0;
+      xdexCookieLog('cookies:CACHE-READ', {
+        by: where || 'unknown',
+        count: ids.length,
+        ids: ids.slice(0, 8),
+        ageMin: at ? Math.round((Date.now() - at) / 60000) : null,
+        empty: ids.length === 0
+      });
+    } catch (e) {}
+    return list;
+  };
   const getCurrentCookie = () => GM_getValue('now-cookie', null);
+  // 带日志的读取：GM_getValue 在扩展/多标签环境下可能读到尚未同步的值，
+  // 而 P0 与 autoApply 的第一判据都是它 —— 读到的到底是什么必须可见。
+  // 只在显式需要时调用（P0 入口），避免 getCurrentCookie 的每处高频调用都刷日志。
+  const getCurrentCookieLogged = (where) => {
+    const v = GM_getValue('now-cookie', null);
+    try {
+      xdexCookieLog('now-cookie:READ', {
+        by: where || 'unknown',
+        id: (v && v.id != null) ? String(v.id) : null,
+        name: v ? abbreviateName(String(v.name || '')) : null,
+        isCustom: !!(v && v.custom),
+        empty: !v
+      });
+    } catch (e) {}
+    return v;
+  };
   const LAST_USED_COOKIE_KEY = 'xdex-last-used-cookie';
   const getLastUsedCookie = () => GM_getValue(LAST_USED_COOKIE_KEY, null);
   // 本页显示层当前呈现的饼干 id（见 updateCurrentCookieDisplay 内的维护注释）
@@ -7099,6 +7136,16 @@ ${markedSwatchHtml}
     GM_addValueChangeListener('now-cookie', (_key, _old, next, remote) => {
       if (!remote) return; // 本页写入：本地路径已刷新过显示
       const nextId = next && next.id != null ? String(next.id) : '';
+      const willRedraw = nextId !== nowCookieDisplayedId;
+      // 只有【其它标签页】才走这里：这是"饼干莫名其妙变了"的唯一外部入口，
+      // 必须留痕（谁改的、从什么变成什么、本页会不会重绘）。
+      xdexCookieLog('now-cookie:SYNC-IN', {
+        by: 'other-tab',
+        from: xdexDbgCookieTag(_old),
+        to: xdexDbgCookieTag(next),
+        willRedraw: willRedraw,
+        displayedId: nowCookieDisplayedId || null
+      });
       if (nextId === nowCookieDisplayedId) return; // 显示已一致（如守卫写回同值），跳过重绘
       updateCurrentCookieDisplay(next);
       updateDropdownUI(getCookiesList());
@@ -7280,7 +7327,27 @@ function writeUserhashCookie(value, options) {
   const parts = ['userhash=' + (value || ''), 'path=/'];
   if (opts.domain) parts.push('domain=' + opts.domain);
   if (opts.remove) parts.push('max-age=0');
-  document.cookie = parts.join('; ');
+  // 这是**所有** userhash 写入的唯一出口（站点 switchTo 走 Set-Cookie 不走这里，
+  // 客户端自己的写入——含自定义饼干对齐、发送临时交换、探针删除重写——全经过这里）。
+  // 记 before/after 以确认"写进去了没有"，跨域/路径错位时会表现为 after 未变化。
+  try {
+    const before = readRawUserhashFromCookie();
+    document.cookie = parts.join('; ');
+    const after = readRawUserhashFromCookie();
+    xdexCookieLog('cookie:WRITE', {
+      writeUh: opts.remove ? 'REMOVE' : xdexCookieFp(value),
+      domain: opts.domain || '(host-only)',
+      path: opts.path || '/',
+      remove: !!opts.remove,
+      before: xdexCookieFp(before),
+      after: xdexCookieFp(after),
+      changed: String(before) !== String(after),
+      uhCount: countUserhashCookies()
+    });
+  } catch (e) {
+    try { document.cookie = parts.join('; '); } catch (e2) {}
+    xdexCookieLog('cookie:WRITE', { error: e && e.message ? String(e.message) : 'unknown' });
+  }
 }
 // 探测当前 userhash 存在于哪些作用域：{ host, domain, apex }
 function probeUserhashCookieScopes() {
@@ -7901,12 +7968,469 @@ function alignSessionToCookieViaDocument(cookieValue) {
     via: 'document'
   };
 }
-// ===== 载入时自我修复：当前域若不是所选自定义饼干身份，就地补对齐 =====
-// 背景：JS 无法跨注册域写 cookie（nmbxd1.com 与 nmbxd.com 互不可见）。扩展端切换时已"四域同写"，
-// 这里只是兜底（站点重置过 cookie、或对齐曾部分失败）；脚本端跨域做不到，全靠这一步"到哪修哪"。
-// 幂等且便宜：非自定义饼干 / 饼干已删除 / 已对齐 → 读两次 cookie 即返回，不写任何东西。
-// 注意：**不提示刷新**——这次已渲染完的页面属于旧身份，但后续一切导航与发送都已是新身份，
-// 刷新只影响"那一张页面显示什么"，不影响正确性（用户已确认）。
+// ===== ThinkPHP 跳转提示的统一判定 =====
+// 实测（2026-12）：站点的**所有**错误/成功提示都用同一套模板：
+//   <title>跳转提示</title>
+//   <div class="system-message"><p class="error">具体原因</p> 页面自动 跳转 等待时间：N</div>
+// 例：switchTo 失败 → <p class="error">饼干不存在</p>（**HTTP 仍为 200**，所以 $.get 的
+//     成功回调照样触发——这正是"切换假成功、now-cookie 被写死"的根源）；
+//     /f/不存在的版块 → <p class="error">该板块不存在</p>；switchTo 成功 → <p class="success">饼干切换成功!</p>。
+// 因此只认 p.error / p.success，比逐个场景写关键字正则更稳（也顺带覆盖"未应用饼干"）。
+function parseThinkPhpResult(html) {
+  try {
+    const doc = new DOMParser().parseFromString(String(html || ''), 'text/html');
+    const err = doc.querySelector('p.error');
+    const suc = doc.querySelector('p.success');
+    if (err) return { ok: false, message: String(err.textContent || '').trim() };
+    if (suc) return { ok: true, message: String(suc.textContent || '').trim() };
+    return { ok: null, message: '' };   // 非跳转页（正常页面）
+  } catch (e) {
+    return { ok: null, message: '' };
+  }
+}
+// ===== 饼干链路统一诊断日志 =====
+// 统一前缀 [xdex-cookie]，便于后期在控制台按前缀过滤全部饼干相关日志：
+//   DevTools Console 过滤器输入  xdex-cookie   即可只看这一链路。
+// 设计约束：
+//   ① **只输出到控制台**，不落任何存储（不污染站点/扩展存储，各平台一致）。
+//   ② userhash 是账号凭据，**绝不打印完整值**，只打 {len, sha8, head8, tail4} 指纹；
+//      sha8 足够跨日志比对"两次是不是同一个身份"，又不泄露可用凭据。
+//   ③ 每条都带 host + path：跨域问题（nmbxd1.com / nmbxd.com 各自一套 cookie）是已知坑，
+//      没有 host 就无法判断"日志里的会话是不是这个域的"。
+//   ④ 一律 try/catch 包裹，日志绝不能影响主流程。
+// 前缀写成字面量而非顶层 const：writeUserhashCookie 等函数定义在本段之前，
+// 若在模块初始化完成前被调用，引用顶层 const 会命中 TDZ 直接抛错（吞掉真实日志）。
+const XDEX_COOKIE_LOG_PREFIX = '[xdex-cookie]';   // 供测试断言前缀存在
+// ===== 日志持久化：让"跳转/刷新后日志丢失"不再成立 =====
+// 背景：站点在「必须登入领取饼干后才可以访问」页面上会于 2 秒后自动跳转，
+//   而该跳转有三种实现（meta refresh / setTimeout / 服务端 302），三者都在页面脚本层
+//   实测无法阻止（meta 已移除仍跳、setTimeout 已劫持仍跳、location.href setter 不可重定义）。
+//   于是唯一可靠的办法就是——**在跳转发生前把日志写进持久存储**，下次打开任意 nmbxd 页面再导出。
+// 策略：
+//   ① 全部 [xdex-cookie] 日志**同步**落盘（用户要求：本链路相关的全部同步）。
+//      单条 GM_setValue 约 0.1~1ms，本链路每页通常只有几条到十几条，开销可接受。
+//   ② 环形缓冲上限 1000 条（约 200KB），超出丢弃最旧的，避免无限膨胀。
+//   ③ pagehide / beforeunload / visibilitychange 再兜底 flush 一次。
+//   ④ 控制台命令 window.__xdexCookieLog() 导出；__xdexCookieLogClear() 清空。
+const XDEX_COOKIE_LOG_KEY = 'xdex-cookie-log-ring';
+const XDEX_COOKIE_LOG_MAX = 1000;
+// 持久化开关：默认开启（排查期）。关闭后不再写盘、且立即清空已存日志，
+// 状态本身也存 GM 存储 —— 否则刷新页面又会重新开始记录。
+// 用 __xdexCookieLogDisable() / __xdexCookieLogEnable() 控制。
+const XDEX_COOKIE_LOG_ENABLED_KEY = 'xdex-cjznkx-log-on';
+let __xdexCookieLogRing = null;
+let __xdexCookieLogEnabledCache = null;
+function __xdexCookieLogEnabled() {
+  if (__xdexCookieLogEnabledCache !== null) return __xdexCookieLogEnabledCache;
+  try {
+    const v = GM_getValue(XDEX_COOKIE_LOG_ENABLED_KEY, true);
+    __xdexCookieLogEnabledCache = v !== false;
+  } catch (e) { __xdexCookieLogEnabledCache = true; }
+  return __xdexCookieLogEnabledCache;
+}
+function __xdexGetLogRing() {
+  if (__xdexCookieLogRing) return __xdexCookieLogRing;
+  try {
+    const v = GM_getValue(XDEX_COOKIE_LOG_KEY, []);
+    __xdexCookieLogRing = Array.isArray(v) ? v : [];
+  } catch (e) { __xdexCookieLogRing = []; }
+  return __xdexCookieLogRing;
+}
+function __xdexFlushLogRing() {
+  try {
+    if (!__xdexCookieLogEnabled()) return;
+    GM_setValue(XDEX_COOKIE_LOG_KEY, __xdexGetLogRing());
+  } catch (e) {}
+}
+function __xdexPersistCookieLog(tag, payload) {
+  try {
+    // 关闭持久化后不再写盘（也顺手丢掉内存累积，避免关闭后仍增长）
+    if (!__xdexCookieLogEnabled()) { __xdexCookieLogRing = null; return; }
+    const ring = __xdexGetLogRing();
+    ring.push(Object.assign({ ts: Date.now(), tag: String(tag) }, payload || {}));
+    if (ring.length > XDEX_COOKIE_LOG_MAX) ring.splice(0, ring.length - XDEX_COOKIE_LOG_MAX);
+    // 同步落盘：跳转可能在任意时刻发生，不能等批量合并
+    __xdexFlushLogRing();
+  } catch (e) {}
+}
+// 页面卸载前强制刷一次（同步落盘已覆盖绝大多数场景，这里兜住"内存里有但还没写"的边界）
+try {
+  window.addEventListener('pagehide', __xdexFlushLogRing, { capture: true });
+  window.addEventListener('beforeunload', __xdexFlushLogRing, { capture: true });
+  document.addEventListener('visibilitychange', () => {
+    try { if (document.visibilityState === 'hidden') __xdexFlushLogRing(); } catch (e) {}
+  });
+} catch (e) {}
+// 控制台导出命令。
+// 用法（在任意 nmbxd 页面的 Console 里执行）：
+//   __xdexCookieLog()              → 打印全部日志（每行一条，可直接 Ctrl+A 复制）
+//   __xdexCookieLog(false)         → 返回数组（可用 copy(__xdexCookieLog(false)) 复制为对象）
+//   __xdexCookieLogClear()         → 清空日志（仍继续记录）
+//   __xdexCookieLogDisable()       → **关闭持久化并清空已存日志**（一条命令两件事）
+//   __xdexCookieLogEnable()        → 重新开启持久化
+//   __xdexCookieLogStatus()        → 查看开关状态与条数
+// 注意：用 window.xxx 赋值而非 let/const —— 控制台里直接敲名字需要它挂在全局对象上。
+// ⚠ 必须同时挂到 window 与 unsafeWindow：
+//   有 @grant 时油猴会把脚本放进沙箱，沙箱里的 window 与页面的 window **不是同一个对象**；
+//   用户在控制台里敲 __xdexCookieLog() 访问的是**页面的** window，因此只挂沙箱 window 会看不到。
+//   （Chrome/Edge 扩展环境没有 unsafeWindow 概念，此时 window 就是页面的，挂一处即够。）
+try {
+  const __xdexLogApi = {
+    dump: function (asText) {
+      const ring = __xdexGetLogRing();
+      const lines = ring.map((x) => '[xdex-cookie] ' + x.tag + ' ' + JSON.stringify(x));
+      const out = asText === false ? ring : lines.join('\n');
+      try { console.log(out); } catch (e) {}
+      return out;
+    },
+    clear: function () {
+      __xdexCookieLogRing = [];
+      try { GM_setValue(XDEX_COOKIE_LOG_KEY, []); } catch (e) {}
+      try { console.log('[xdex-cookie] log cleared'); } catch (e) {}
+      return true;
+    },
+    count: function () { return __xdexGetLogRing().length; },
+    // 关闭持久化并**立即清空已存日志**（用户要求：一条命令同时做到两件事）。
+    // 状态写入 GM 存储，因此对后续页面/后续会话同样生效，不会刷新后又开始记。
+    disable: function () {
+      try { GM_setValue(XDEX_COOKIE_LOG_ENABLED_KEY, false); } catch (e) {}
+      __xdexCookieLogEnabledCache = false;
+      __xdexCookieLogRing = [];
+      try { GM_setValue(XDEX_COOKIE_LOG_KEY, []); } catch (e) {}
+      try { console.log('[xdex-cookie] 持久化已关闭，已存日志已清空；恢复到开启请执行 __xdexCookieLogEnable()'); } catch (e) {}
+      return true;
+    },
+    enable: function () {
+      try { GM_setValue(XDEX_COOKIE_LOG_ENABLED_KEY, true); } catch (e) {}
+      __xdexCookieLogEnabledCache = true;
+      __xdexCookieLogRing = null;
+      try { console.log('[xdex-cookie] 持久化已开启'); } catch (e) {}
+      return true;
+    },
+    status: function () {
+      const on = __xdexCookieLogEnabled();
+      const n = on ? __xdexGetLogRing().length : 0;
+      try { console.log('[xdex-cookie] 持久化=' + (on ? '开启' : '关闭') + ' 条数=' + n); } catch (e) {}
+      return { enabled: on, count: n };
+    }
+  };
+  // 挂载目标（各运行环境差异很大，逐一说明，避免以后再踩）：
+  //   · 油猴脚本（有 @grant → 沙箱）：沙箱 window ≠ 页面 window。
+  //     此时 unsafeWindow 指向**真正的页面 window**，用户控制台能访问 → 必须挂它。
+  //   · 油猴脚本（无 @grant，直跑页面世界）：window 就是页面的，挂 window 即够。
+  //   · QwQNT（Electron 注入）：无隔离概念，window 就是页面的。
+  //   · 浏览器扩展内容脚本（MV3 隔离世界）：**window 与 unsafeWindow 都是隔离世界的**，
+  //     gm-compat 里 `root.unsafeWindow = root.unsafeWindow || window` 使得两者相等，
+  //     因此这里挂哪一个用户都看不到 —— 那种情况由 page-bridge.js/userscript-bridge.js
+  //     的 CustomEvent 桥接把命令转发到页面世界（见那两个文件里的同名命令）。
+  const __targets = [];
+  const __pushTarget = (t) => {
+    try {
+      if (!t) return;
+      if (__targets.indexOf(t) !== -1) return;
+      __targets.push(t);
+    } catch (e) {}
+  };
+  try { if (typeof window !== 'undefined') __pushTarget(window); } catch (e) {}
+  // unsafeWindow 在油猴里是页面 window；在扩展里等于隔离世界 window（去重后不会重复挂）
+  try { if (typeof unsafeWindow !== 'undefined') __pushTarget(unsafeWindow); } catch (e) {}
+  __targets.forEach((t) => {
+    try {
+      t.__xdexCookieLog = __xdexLogApi.dump;
+      t.__xdexCookieLogClear = __xdexLogApi.clear;
+      t.__xdexCookieLogCount = __xdexLogApi.count;
+      t.__xdexCookieLogDisable = __xdexLogApi.disable;
+      t.__xdexCookieLogEnable = __xdexLogApi.enable;
+      t.__xdexCookieLogStatus = __xdexLogApi.status;
+    } catch (e) {}
+  });
+  // 记录挂载结果，便于排查"命令为什么看不到"：
+  //   targets=1 且是扩展 → 正常（扩展靠桥接）；targets=2 → 油猴沙箱（window+unsafeWindow）
+  try {
+    console.log('[xdex-cookie] commands mounted on ' + __targets.length + ' target(s)' +
+      (typeof unsafeWindow !== 'undefined' && unsafeWindow === window ? ' (same object: isolated world)' : ''));
+  } catch (e) {}
+} catch (e) {}
+function xdexCookieLog(tag, data) {
+  try {
+    const payload = Object.assign({
+      t: new Date().toISOString().slice(11, 23),
+      host: location.hostname,
+      path: (location.pathname + location.search).slice(0, 80)
+    }, data || {});
+    // ★ 两种形态同时输出，各有不可替代的用途：
+    //   ① 单行字符串（含 JSON）——**导出/复制**后仍可读。
+    //      浏览器导出控制台日志时，作为独立参数传入的对象会被折叠成 "Object"，
+    //      字段值全部丢失（实测：7 条 [xdex-cookie] 导出后只剩 "Object"，完全无法诊断）。
+    //      单行字符串则被完整保留，用户 Ctrl+A 复制即可。
+    //   ② 第二参数的对象——控制台里可点击展开，便于即时查看，不受导出丢失影响。
+    // 两次输出共用同一个 payload，不会让内容不一致。
+    let json = '';
+    try { json = JSON.stringify(payload); } catch (e) { json = '(unserializable)'; }
+    console.log('[xdex-cookie] ' + tag + ' ' + json);
+    console.log('[xdex-cookie] ' + tag, payload);
+    // 全部同步落盘（用户要求）：跳转/刷新后仍可由 __xdexCookieLog() 导出
+    __xdexPersistCookieLog(tag, payload);
+  } catch (e) {}
+}
+// userhash 指纹：{ len, sha8, head8, tail4 }。null/空值返回 null，便于区分"没有"与"有值"。
+// sha8 用同步的简易哈希（djb2 变体）——**不能用 crypto.subtle**（异步，日志会乱序）。
+// 它只用于"两次日志是否是同一值"的自比对，不承担密码学用途。
+function xdexCookieFp(value) {
+  try {
+    if (value === null || value === undefined) return null;
+    const s = String(value);
+    if (!s) return null;
+    let h1 = 5381, h2 = 52711;
+    for (let i = 0; i < s.length; i++) {
+      const c = s.charCodeAt(i);
+      h1 = ((h1 * 33) ^ c) >>> 0;
+      h2 = ((h2 * 31) + c) >>> 0;
+    }
+    const sha8 = (h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0')).slice(0, 8);
+    return {
+      len: s.length,
+      sha8: sha8,
+      head8: s.slice(0, 8),
+      tail4: s.slice(-4)
+    };
+  } catch (e) {
+    return null;
+  }
+}
+// 读会话里 userhash 的**原始值**（不解码）。
+// ⚠ 绝不能用 decodeURIComponent：站点写的是**原始二进制字节的百分号编码**
+//   （如 %99x%8F%C4%C7...），其中 %99 / %8F 不是合法 UTF-8 序列 → decodeURIComponent 必抛 URIError。
+//   实测：document.cookie 原值 === 导出页取到的值（逐字节相同，SHA-256 也相同），所以直接比原值即可。
+// 返回 null 有两种含义（必须区分，否则会误判"会话丢失"而每页重复切换）：
+//   ① 确实没有 userhash；② userhash 存在但 HttpOnly（JS 读不到）。本环境实测可读（非 HttpOnly）。
+function readRawUserhashFromCookie() {
+  const m = String(document.cookie || '').match(/(?:^|;\s*)userhash=([^;]*)/);
+  return m ? m[1] : null;
+}
+// 会话里 userhash 的**枚数**（>1 说明存在影子 cookie：apex 域与 host-only 各一份，
+// 站点 switchTo 只更新其中一个 → 浏览器实际带出哪个取决于路径/域优先级 → 极难复现的身份错乱）。
+// 这是"偶发未应用饼干"的重要候选机制之一，因此单独提供。
+function countUserhashCookies() {
+  try {
+    const hits = String(document.cookie || '').match(/(?:^|;\s*)userhash=/g) || [];
+    return hits.length;
+  } catch (e) {
+    return -1;
+  }
+}
+// 站点饼干的连续失败计数：用于熔断，避免"饼干真的不可用"时每页都重切 + reload 造成死循环。
+// 只存内存（不落盘）：刷新后重置，属预期——熔断只需覆盖单次会话内的短时反复。
+const siteCookieAlignFailures = new Map();
+const SITE_COOKIE_ALIGN_MAX_FAIL = 2;
+function noteSiteCookieAlignFailure(id) {
+  const key = String(id || '');
+  if (!key) return 0;
+  const n = (siteCookieAlignFailures.get(key) || 0) + 1;
+  siteCookieAlignFailures.set(key, n);
+  return n;
+}
+function clearSiteCookieAlignFailure(id) {
+  const key = String(id || '');
+  if (key) siteCookieAlignFailures.delete(key);
+}
+// 当前页面是否是「未应用饼干」拒绝页（P3：切换成功后需要刷新一次才能真正恢复访问）。
+// 判据放宽：既认 ThinkPHP 的 p.error 正文，也认整页正文——实测无法稳定复现，两种形态都要覆盖。
+function isNotAppliedCookiePage() {
+  try {
+    // ⚠ 只认**站点跳转页**（ThinkPHP 模板）里的错误文案，不能扫整页 textContent。
+    //   实测（日志 www.nmbxd1.com-1796973994473.log）：正常版块页 /f/欢乐恶搞、/f/综合版1、
+    //   /f/DANGER_U、/f/速报2、/f/日记 **全部**被旧实现判成 true —— 因为 body.textContent
+    //   里含侧边栏/菜单文案，恰好撞上关键字，而 bodyHead 前 200 字里根本看不到它。
+    //   这个误判是危险的：一旦恢复 P3 自动刷新，就会变成"每个正常页面都刷新一次"。
+    // 现在的判据：**必须先是站点跳转页**（<title> 含「跳转提示」），再看错误文案。
+    //   站点所有错误页（未登录、未应用饼干、板块不存在）都走同一套 ThinkPHP 模板，
+    //   因此标题是可靠且唯一的前置条件。
+    const errNode = document.querySelector('p.error');
+    const errText = errNode ? String(errNode.textContent || '') : '';
+    const title = String(document.title || '');
+    const isJumpPage = /跳转提示/.test(title);
+    const bodyFull = String(document.body ? document.body.textContent : '').replace(/\s+/g, ' ').trim();
+    // 站点未登录/拒签页确切的提示语（实测 www.nmbxd1.com-1796974820855.log）：
+    //   ":( 必须登入领取饼干后才可以访问 页面自动 跳转 等待时间： 3"
+    // 用完整句子而非关键词，避免再被侧边栏文案撞上。
+    const LOGIN_WALL_SENTENCE = '必须登入领取饼干后才可以访问';
+    const NOT_APPLIED_SENTENCE = '未应用饼干';
+    const hitByError = isJumpPage && (errText.indexOf(LOGIN_WALL_SENTENCE) !== -1 ||
+                                      errText.indexOf(NOT_APPLIED_SENTENCE) !== -1 ||
+                                      errText.indexOf('用户中心应用饼干') !== -1);
+    let hitByBody = false;
+    if (!hitByError && isJumpPage) {
+      hitByBody = bodyFull.indexOf(LOGIN_WALL_SENTENCE) !== -1 ||
+                  bodyFull.indexOf(NOT_APPLIED_SENTENCE) !== -1 ||
+                  bodyFull.indexOf('用户中心应用饼干') !== -1;
+    }
+    if (hitByError || hitByBody) {
+      // bodyHead 从 200 → 80 字符：
+      //   实测浏览器导出控制台日志时**单条会被截断**（www.nmbxd1.com-1796974820855.log 里
+      //   第三条 notApplied:CHECK 的 bodyHead 值中途截断，导致整行 JSON 无法解析）。
+      //   前 80 字已足够辨认页面类型（站点提示语就在最前面）。
+      xdexCookieLog('notApplied:CHECK', {
+        hit: true,
+        by: hitByError ? 'p.error' : 'body',
+        errText: errText.slice(0, 80),
+        bodyHead: bodyFull.slice(0, 80),
+        title: title.slice(0, 40),
+        hasErrNode: !!errNode,
+        isJumpPage: isJumpPage,
+        // 区分"未登录"与"已登录但饼干未应用"：前者客户端无从补救，后者可尝试切换
+        kind: (bodyFull.indexOf(LOGIN_WALL_SENTENCE) !== -1 || errText.indexOf(LOGIN_WALL_SENTENCE) !== -1)
+          ? 'login-wall' : 'not-applied'
+      });
+    }
+    return hitByError || hitByBody;
+  } catch (e) {
+    return false;
+  }
+}
+// ===== 载入时自我修复（站点饼干）：① 本地记录 与 ② 会话身份 的比对 =====
+// 解决的问题（用户实测）：浏览器重启后首次打开 nmbxd 页面即访问需鉴权的页面 → 「未应用饼干」。
+//   根因是 autoApplyFirstCookieIfNeeded 只看**本地** now-cookie（GM 持久存储，重启后仍在），
+//   只要它在列表里就直接 return，从不校验**会话**（document.cookie 的 userhash，可能已随浏览器清空）；
+//   而站点饼干又没有对应的"载入时对齐"（ensureSessionAlignedOnLoad 只处理自定义饼干）。
+//   用户观察证实：**只要做过 switchTo，后续浏览就不会再出现该提示** → 缺的就是这一次切换。
+// 语义：只"修复"、不"改选"。目标恒为 now-cookie（用户的明确选择），绝不擅自换成第一枚。
+//   这也是它替代不了 autoApply 的原因：now-cookie 为空时（从未选过）本函数什么都不做，交给 autoApply。
+// 开销：会话与本地一致时 0 次 switchTo（最多 1 次导出页 GET，且命中 siteCookieValueCache 时连 GET 都省）。
+function ensureSiteCookieSessionOnLoad() {
+  try {
+    const sel = getCurrentCookieLogged('P0-align');
+    // 自定义饼干走 ensureSessionAlignedOnLoad（另一套：写入自定义身份，与站点 switchTo 无关）
+    if (!sel || isCustomCookie(sel)) {
+      xdexCookieLog('align:skip', { why: !sel ? 'no-now-cookie' : 'custom-cookie' });
+      return null;
+    }
+    const id = String(sel.id || '').trim();
+    if (!id) {
+      xdexCookieLog('align:skip', { why: 'no-id', name: abbreviateName(sel.name || '') });
+      return null;
+    }
+    // 饼干可能已被账号侧删除：不在这里处理，交给 refreshCookies 的 stale-reset → autoApply 重新选
+    const list = getCookiesListLogged('P0-align');
+    if (!list || !list[id]) {
+      xdexCookieLog('align:skip', { why: 'not-in-list', id: id });
+      return null;
+    }
+    // 熔断：同一枚连续失败多次说明它在账号侧确实不可用（或未应用），再切多少次都没用，
+    // 继续自动处理只会每页 reload 造成死循环 —— 停手并让用户自己决断。
+    const failCount = siteCookieAlignFailures.get(id) || 0;
+    if (failCount >= SITE_COOKIE_ALIGN_MAX_FAIL) {
+      xdexCookieLog('align:skip', { why: 'breaker-open', id: id, failCount: failCount });
+      return null;
+    }
+    const raw = readRawUserhashFromCookie();
+    const uhCount = countUserhashCookies();
+    const rawFp = xdexCookieFp(raw);
+    xdexCookieLog('align:IN', {
+      sel: xdexDbgCookieTag(sel),
+      id: id,
+      failCount: failCount,
+      sessionUh: rawFp,
+      sessionUhCount: uhCount,          // >1 → 影子 cookie（apex + host-only 各一份），重要线索
+      sessionUhRaw: raw === null ? 'ABSENT' : 'present',
+      // 预期后续节点：站点常在 2~3 秒后跳转（内联 setInterval + location.href），
+      // 异步的 export/verdict/switch 有可能来不及执行，日志会在此后中断。
+      // 记下"本应出现什么"，就能从日志判断是"中断了"还是"逻辑没走到"。
+      expect: [
+        'export:FETCH', 'export:PARSE', 'align:VERDICT',
+        'switch_cookie:IN', 'cookie:WRITE', 'align:AFTER'
+      ]
+    });
+    // 读不到（HttpOnly / 跨容器写入）：**不做判断也不切换**。
+    // 此时无法区分「确实没有」与「读不到」，贸然认为丢失会导致每页都切一次（无谓请求）。
+    if (raw === null) {
+      xdexCookieLog('align:skip', { why: 'session-unreadable', id: id });
+      return null;
+    }
+    return Promise.resolve(fetchSiteCookieUserhashValue(sel)).then((want) => {
+      const wantFp = xdexCookieFp(want);
+      if (!want) {
+        // 导出页取不到：可能被登录墙拦、网络失败、或（关键）当前正是未应用饼干状态导致导出页也拒绝
+        xdexCookieLog('align:skip', { why: 'export-empty', id: id, sessionUh: rawFp });
+        return null;
+      }
+      const equal = String(raw) === String(want);
+      xdexCookieLog('align:VERDICT', {
+        id: id,
+        equal: equal,
+        sessionUh: rawFp,
+        wantUh: wantFp,
+        action: equal ? 'noop' : 'switchTo'
+      });
+      if (equal) {  // 会话与本地记录一致：无事可做
+        clearSiteCookieAlignFailure(id);
+        return null;
+      }
+      // 不一致（会话丢失或残留别的身份）→ 按用户的选择补一次 switchTo
+      return Promise.resolve(switch_cookie(sel, { silent: true, caller: 'P0-align' })).then(() => {
+        const after = readRawUserhashFromCookie();
+        const afterFp = xdexCookieFp(after);
+        const ok = after !== null && String(after) === String(want);
+        xdexCookieLog('align:AFTER', {
+          id: id,
+          ok: ok,
+          sessionUh: afterFp,
+          wantUh: wantFp,
+          sessionUhCount: countUserhashCookies()
+        });
+        if (ok) {
+          clearSiteCookieAlignFailure(id);
+          // ===== P3 自动刷新：**暂时停用** =====
+          // 停用原因（用户要求）：出现「必须领取饼干才能访问」/「未应用饼干」时直接 location.reload()
+          // 会把控制台清空 → 诊断日志（[xdex-cookie] 那一整套）根本留不下来，等于把唯一现场毁掉。
+          // 在问题定位完成前，宁可保留错误页 + 保留日志，也不自动刷新。
+          // 注意：isReject 仍要评估并记日志 —— 这条日志本身就是排查的关键证据（当前页到底是不是拒绝页）。
+          try {
+            const isReject = isNotAppliedCookiePage();
+            xdexCookieLog('align:RELOAD-CHECK', {
+              id: id,
+              isNotAppliedPage: isReject,
+              alreadyReloaded: !!sessionStorage.getItem('xdex-not-applied-reloaded'),
+              autoReloadDisabled: true
+            });
+            if (isReject) {
+              // 原自动刷新逻辑（保留以便恢复）：
+              //   if (!sessionStorage.getItem('xdex-not-applied-reloaded')) {
+              //     sessionStorage.setItem('xdex-not-applied-reloaded', '1');
+              //     xdexCookieLog('align:RELOAD', { id: id, why: 'not-applied-page-after-switch' });
+              //     location.reload();
+              //   }
+              xdexCookieLog('align:RELOAD-SKIPPED', { id: id, why: 'auto-reload-disabled-to-preserve-logs' });
+            }
+          } catch (e) {}
+        } else {
+          const n = noteSiteCookieAlignFailure(id);
+          xdexCookieLog('align:FAIL-COUNT', { id: id, count: n, max: SITE_COOKIE_ALIGN_MAX_FAIL });
+          if (n >= SITE_COOKIE_ALIGN_MAX_FAIL) {
+            try {
+              toast('饼干「' + abbreviateName(sel.name) + '」多次切换未生效：可能尚未在其所属账号的用户中心应用，或已失效。请自行确认后重选', 5000, { queue: false, key: 'site-cookie-align-fail' });
+            } catch (e) {}
+          }
+        }
+      }).catch((err) => {
+        // switchTo 被服务器拒绝（p.error，例如「饼干不存在」）或网络失败
+        xdexCookieLog('align:SWITCH-ERROR', { id: id, reason: err && err.message ? String(err.message) : 'unknown' });
+        noteSiteCookieAlignFailure(id);
+      });
+    }).catch((err) => {
+      xdexCookieLog('align:EXPORT-ERROR', { id: id, reason: err && err.message ? String(err.message) : 'unknown' });
+      return null;
+    });
+  } catch (e) {
+    xdexCookieLog('align:THROW', { reason: e && e.message ? String(e.message) : 'unknown' });
+    return null;
+  }
+}
+// 成功切到某饼干后调用：清掉熔断计数与一次性 reload 标记，让后续页面恢复正常的自动校验。
+function resetSiteCookieAlignState() {
+  try { siteCookieAlignFailures.clear(); } catch (e) {}
+  try { sessionStorage.removeItem('xdex-not-applied-reloaded'); } catch (e) {}
+}
 function ensureSessionAlignedOnLoad() {
   try {
     const sel = getCurrentCookie();
@@ -7988,15 +8512,17 @@ let customCookieCheckState = { value: '', at: 0, ok: null };
 // 注意：校验请求本身就是用候选饼干发出的，因此与“是不是当前账号”无关：
 // 只要这枚饼干有效（属于谁都行），该页面就会以对应身份正常渲染。
 function looksLikeLoginWall(status, finalUrl, text) {
-  if (status === 401 || status === 403) return true;
-  if (/\/Member\/User\/(?:Index\/)?Login/i.test(String(finalUrl || ''))) return true;
+  // 返回命中的判据名（字符串）或 false。调用方既可直接当布尔用，也能记录"为什么"。
+  // 关键：站点对「未应用饼干」返回的也是 ThinkPHP error 页，会命中 body:thinkphp-error，
+  // 因此本函数**无法区分**"未登录"与"未应用饼干"——日志里要能看出这一点。
+  if (status === 401 || status === 403) return 'status:' + status;
+  if (/\/Member\/User\/(?:Index\/)?Login/i.test(String(finalUrl || ''))) return 'finalUrl:login';
   const body = String(text || '');
-  if (/<input\b[^>]*type\s*=\s*["']?password/i.test(body)) return true;
-  if (/<form\b[^>]*action\s*=\s*["'][^"']*\/Member\/User\/Login/i.test(body)) return true;
+  if (/<input\b[^>]*type\s*=\s*["']?password/i.test(body)) return 'body:password-input';
+  if (/<form\b[^>]*action\s*=\s*["'][^"']*\/Member\/User\/Login/i.test(body)) return 'body:login-form';
   // 站点未登录/无权限时返回 ThinkPHP 跳转页：<div class="system-message"> + <p class="error">
-  if (/class\s*=\s*["'][^"']*system-message/i.test(body) && /class\s*=\s*["'][^"']*\berror\b/i.test(body)) return true;
-  // 页面里直接给出跳转登录页的链接
-  if (/href\s*=\s*["'][^"']*\/Member\/User\/(?:Index\/)?login\.html/i.test(body)) return true;
+  if (/class\s*=\s*["'][^"']*system-message/i.test(body) && /class\s*=\s*["'][^"']*\berror\b/i.test(body)) return 'body:thinkphp-error';
+  if (/href\s*=\s*["'][^"']*\/Member\/User\/(?:Index\/)?login\.html/i.test(body)) return 'body:login-link';
   return false;
 }
 // 【已停用】以下两个函数是「主动探测」链路：用候选饼干 GET 饼干管理页来推断是否失效。
@@ -8086,7 +8612,16 @@ async function ensureSiteCookieSession(cookie) {
   if (!res.ok) throw new Error('切换饼干失败（HTTP ' + res.status + '），已阻止发送');
   try {
     const text = await res.text();
-    if (looksLikeLoginWall(res.status, res.url, text)) {
+    const wall = looksLikeLoginWall(res.status, res.url, text);
+    // 记录判据名：站点对「未应用饼干」也返回 ThinkPHP error 页，会命中 body:thinkphp-error，
+    // 所以这里命中"登录墙"未必真的是未登录——日志里必须留下实际判据与页面片段。
+    if (wall) {
+      xdexCookieLog('loginWall:HIT', {
+        rule: wall,
+        status: res.status,
+        finalUrl: String(res.url || '').slice(0, 120),
+        pageHead: text.replace(/\s+/g, ' ').slice(0, 200)
+      });
       throw new Error('切换饼干失败：页面未登录，已阻止发送');
     }
   } catch (e) {
@@ -8100,7 +8635,11 @@ const siteCookieValueCache = new Map();
 async function fetchSiteCookieUserhashValue(cookie) {
   const id = String((cookie && cookie.id) || '').trim();
   if (!id) return '';
-  if (siteCookieValueCache.has(id)) return siteCookieValueCache.get(id);
+  if (siteCookieValueCache.has(id)) {
+    const cached = siteCookieValueCache.get(id);
+    xdexCookieLog('export:CACHE-HIT', { id: id, uh: xdexCookieFp(cached) });
+    return cached;
+  }
   let value = '';
   try {
     const url = location.origin + '/Member/User/Cookie/export/id/' + encodeURIComponent(id) + '.html';
@@ -8108,13 +8647,37 @@ async function fetchSiteCookieUserhashValue(cookie) {
     if (res.ok) {
       const text = await res.text();
       const raw = parseCookieExportUserhash(text);
+      // 关键诊断：导出页可能 HTTP 200 但内容不对（被登录墙/未应用状态顶替），
+      // 此时 parseCookieExportUserhash 找不到 img[src*=text=] → 返回空 → 上层只能看到"取不到"。
+      // 记下 hasImg 与页面首段，才能区分"鉴权被拒"与"解析失败"。
+      xdexCookieLog('export:FETCH', {
+        id: id,
+        status: res.status,
+        len: text.length,
+        hasImg: !!raw,
+        pageHead: raw ? null : String(text || '').replace(/\s+/g, ' ').slice(0, 160)
+      });
       if (raw) {
         const candidate = extractUserhashValue(raw);
-        if (isSafeUserhashForSend(candidate)) value = candidate;
+        const safe = isSafeUserhashForSend(candidate);
+        if (safe) value = candidate;
+        xdexCookieLog('export:PARSE', {
+          id: id,
+          uh: xdexCookieFp(candidate),
+          safeForSend: safe,
+          accepted: !!value
+        });
       }
+    } else {
+      xdexCookieLog('export:FETCH', { id: id, status: res.status, len: -1, hasImg: false, httpFail: true });
     }
-  } catch (e) {}
-  if (value) siteCookieValueCache.set(id, value);
+  } catch (e) {
+    xdexCookieLog('export:FETCH', { id: id, error: e && e.message ? String(e.message) : 'unknown' });
+  }
+  if (value) {
+    siteCookieValueCache.set(id, value);
+    xdexCookieLog('export:CACHE-SET', { id: id, uh: xdexCookieFp(value) });
+  }
   return value;
 }
 
@@ -8468,6 +9031,23 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
     throw new Error('无法识别的输入：请粘贴二维码链接、二维码图片链接或 {"name":…,"cookie":…}');
   }
   const isCookieListUnavailable = (list) => (!list || Object.keys(list).length === 0) && Object.keys(getCustomCookies()).length === 0;
+  // 带日志的版本：该判定决定走 branch=unavailable（用"最近使用/反推"路径）还是正常路径，
+  // 两条路径的行为差异极大，必须能看出判定依据。
+  const isCookieListUnavailableLogged = (list, where) => {
+    const verdict = isCookieListUnavailable(list);
+    try {
+      const siteCount = list ? Object.keys(list).length : 0;
+      let customCount = 0;
+      try { customCount = Object.keys(getCustomCookies()).length; } catch (e) {}
+      xdexCookieLog('list:UNAVAILABLE-CHECK', {
+        by: where || 'unknown',
+        siteCookieCount: siteCount,
+        customCookieCount: customCount,
+        verdict: verdict
+      });
+    } catch (e) {}
+    return verdict;
+  };
   const getLikelyActiveCookie = () => getCurrentCookie() || getLastUsedCookie();
   const COOKIE_USERHASH_DIGEST_CACHE_KEY = 'xdex-cookie-userhash-digests';
   const cookieDigestInflight = new Map();
@@ -8967,6 +9547,20 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
       return;
     }
     xdexDbg('switch_cookie:IN', { kind: isCustomCookie(cookie) ? 'custom' : 'site', name: abbreviateName(cookie.name || ''), id: cookie.id });
+    // caller 说明"谁触发的切换"：用户点击 / autoApply 自动应用 / P0 载入对齐，三者行为与后果不同，
+    // 但旧日志只有 kind+name+id，无法区分。listHasIt 则暴露"目标是否还在本地缓存列表里"。
+    try {
+      let listHasIt = null;
+      try { listHasIt = !!getCookiesList()[String(cookie.id)]; } catch (e) {}
+      xdexCookieLog('switch_cookie:IN', {
+        kind: isCustomCookie(cookie) ? 'custom' : 'site',
+        id: cookie.id,
+        name: abbreviateName(cookie.name || ''),
+        silent: !!silent,
+        caller: opts.caller || (silent ? 'auto(silent-unlabeled)' : 'user'),
+        listHasIt: listHasIt
+      });
+    } catch (e) {}
     // 自定义饼干：本地状态 + 把站点会话对齐到该饼干（等价原生 switchTo，且不还原）
     if (isCustomCookie(cookie)) {
       const customValue = getCustomCookieValue(cookie.name);
@@ -8976,6 +9570,7 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
         return;
       }
       xdexDbg('LAST_USED:write', { kind: 'custom', name: abbreviateName(cookie.name || '') });
+      xdexCookieLog('now-cookie:WRITE', { by: 'switch-custom', to: xdexDbgCookieTag(cookie) });
       GM_setValue('now-cookie', cookie);
       GM_setValue(LAST_USED_COOKIE_KEY, cookie);
       xdexDbg('switch_cookie:OK', { kind: 'custom', now: xdexDbgCookieTag(getCurrentCookie()) });
@@ -9020,7 +9615,27 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
     //     两者的回调方法不同（.then vs .done/.fail），因此统一收敛成 Promise 再处理——
     //     早先在这里直接链 .done/.fail 会抛 `runSwitch.done is not a function`，导致切回站点饼干整个中断。
     const hasJarApi = (typeof getJarCookieApi === 'function') && !!getJarCookieApi();
-    const switchRequest = () => $.get(`${location.origin}/Member/User/Cookie/switchTo/id/${cookie.id}.html`);
+    // ★ 必须校验响应体：站点在失败时**仍返回 HTTP 200**（实测 id 不存在 → 200 + <p class="error">饼干不存在</p>），
+    //   jQuery 的 $.get 只按状态码判成败，因此旧写法会把"饼干不存在 / 未应用"当成切换成功，
+    //   于 onSwitchOk 里把 now-cookie 写死成这枚饼干 —— 之后 autoApplyFirstCookieIfNeeded
+    //   见"本地有记录"就直接 return，再也不会重切，会话永远建立不起来 → 每页都提示「未应用饼干」。
+    //   这正好解释"只有第一枚出问题"：第一枚是唯一会被自动写进 now-cookie 的那枚。
+    const switchRequest = () => new Promise((resolve, reject) => {
+      $.get(`${location.origin}/Member/User/Cookie/switchTo/id/${cookie.id}.html`)
+        .done((text) => {
+          const res = parseThinkPhpResult(text);
+          if (res.ok === false) {
+            xdexDbg('switchTo:RESP-ERROR', { id: cookie.id, msg: res.message });
+            reject(new Error(res.message || '饼干切换失败'));
+            return;
+          }
+          resolve(text);
+        })
+        .fail((xhr) => {
+          xdexDbg('switchTo:HTTP-FAIL', { id: cookie.id, status: xhr && xhr.status });
+          reject(new Error('切换请求失败（HTTP ' + ((xhr && xhr.status) || '?') + '）'));
+        });
+    });
     const runSwitch = (hasJarApi && typeof releaseSessionAlignment === 'function')
       ? releaseSessionAlignment().then(switchRequest, switchRequest)
       : switchRequest();
@@ -9029,8 +9644,11 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
     //   从而弹出假失败提示并调用 onFail；jQuery 时代的 .done/.fail 不会这样串。
     const onSwitchOk = () => {
       try {
+        // 切换成功：清掉熔断计数与一次性 reload 标记，恢复后续页面的自动校验
+        resetSiteCookieAlignState();
         if (!silent) toast('切换成功! 当前饼干为 '+abbreviateName(cookie.name));
         xdexDbg('LAST_USED:write', { kind: 'site', id: cookie.id, name: abbreviateName(cookie.name || '') });
+        xdexCookieLog('now-cookie:WRITE', { by: 'switch-site', to: xdexDbgCookieTag(cookie) });
         GM_setValue('now-cookie',cookie);
         GM_setValue(LAST_USED_COOKIE_KEY,cookie);
         xdexDbg('switch_cookie:OK', { kind: 'site', now: xdexDbgCookieTag(getCurrentCookie()) });
@@ -9048,9 +9666,13 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
         try { console.warn('[xdex] switch_cookie 成功后处理异常（切换本身已成功）：', e && e.message ? e.message : e); } catch (e2) {}
       }
     };
-    const onSwitchFail = () => {
-      if (!silent) toast('切换失败，请重试', 0, { type: 'error' });
-      xdexDbg('switchTo:FAIL', { id: cookie.id, name: abbreviateName(cookie.name || '') });
+    const onSwitchFail = (err) => {
+      // 把服务器给的真实原因带出来（旧实现只说"切换失败，请重试"，把「饼干不存在 / 未应用」等关键信息丢了）
+      const reason = err && err.message ? String(err.message) : '';
+      if (!silent) {
+        toast(reason ? ('切换失败：' + reason) : '切换失败，请重试', 0, { type: 'error' });
+      }
+      xdexDbg('switchTo:FAIL', { id: cookie.id, name: abbreviateName(cookie.name || ''), reason });
       onFail && onFail();
     };
     Promise.resolve(runSwitch).then(onSwitchOk, onSwitchFail);
@@ -9069,6 +9691,7 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
       if (window.__cookieAutoApplying) return true;
       window.__cookieAutoApplying = true;
       switch_cookie(target, {
+        caller: 'autoApply',
         silent: !!opts.silent,
         onDone: (cookie) => {
           window.__cookieAutoApplying = false;
@@ -9089,6 +9712,15 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
       method:'GET',
       url:`${location.origin}/Member/User/Cookie/index.html`,
       onload: async r=>{
+        // 刷新失败只有 toast，没有留痕；而列表缓存陈旧会直接导致 P0/autoApply 判断错误，
+        // 因此把 HTTP 结果与解析出的行数都记下来。
+        try {
+          xdexCookieLog('refresh:FETCH', {
+            status: r.status,
+            len: (r.responseText || '').length,
+            ok: r.status === 200
+          });
+        } catch (e) {}
         if(r.status!==200){ toast('刷新失败 HTTP '+r.status, 0, { type: 'error' }); return cb&&cb(); }
         const doc=new DOMParser().parseFromString(r.responseText,'text/html');
         // 列表刷新意味着饼干可能变化，清掉本次会话解析出的 userhash 缓存
@@ -9104,6 +9736,16 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
           }
         });
         GM_setValue('cookies',list);
+        try { GM_setValue(COOKIES_CACHE_AT_KEY, Date.now()); } catch (e) {}
+        try {
+          const _ids = Object.keys(list || {});
+          xdexCookieLog('cookies:CACHE-SET', {
+            by: 'refresh',
+            count: _ids.length,
+            ids: _ids.slice(0, 8),
+            rowCount: rows.length
+          });
+        } catch (e) {}
         cookieListUnavailableState = isCookieListUnavailable(list);
         let actualCookieBeforeSync = null;
         if (!cookieListUnavailableState) {
@@ -9152,6 +9794,7 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
           } else {
             deletedActualCookie = actualCookieBeforeSync;
             cur = null;
+            xdexCookieLog('now-cookie:WRITE', { by: 'refresh:actual-deleted', to: null, was: actualCookieBeforeSync.id });
             GM_setValue('now-cookie', null);
             xdexDbg('branch=actual-deleted', { actual: actualCookieBeforeSync.id });
           }
@@ -9169,6 +9812,7 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
               cb&&cb();
             },
             onFail: () => {
+              xdexCookieLog('now-cookie:WRITE', { by: 'refresh:autoApply-onFail', to: null });
               GM_setValue('now-cookie', null);
               updateCurrentCookieDisplay(null);
               removeDateString();
@@ -9179,6 +9823,7 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
           if (started) return;
         }
         xdexDbg('refresh:OUT', { curOut: xdexDbgCookieTag(cur) });
+        xdexCookieLog('now-cookie:WRITE', { by: 'refresh:persist', to: xdexDbgCookieTag(cur) });
         GM_setValue('now-cookie',cur);
         updateCurrentCookieDisplay(cur);
         removeDateString();
@@ -9412,7 +10057,7 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
         setHint('当前仍可能按最后一次应用的饼干回复，但暂时无法确认具体饼干。');
       }
       getCookieMatchedByCurrentUserhash().then(matched => {
-        if (!matched || !matched.name || !isCookieListUnavailable(getCookiesList())) return;
+        if (!matched || !matched.name || !isCookieListUnavailableLogged(getCookiesList(), 'digest-sync-guard')) return;
         setHint('当前实际作用饼干为：', abbreviateName(matched.name), '。此时仍可作为该饼干回复。');
       });
     }
@@ -9670,10 +10315,10 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
           updateDropdownUI(l);
           return;
         }
-        switch_cookie({ id: sel, name: entry.name, desc: '自定义', custom: true }, { focusBackNow: true });
+        switch_cookie({ id: sel, name: entry.name, desc: '自定义', custom: true }, { focusBackNow: true, caller: 'dropdown:custom' });
       } else {
         // focusBackNow：选择瞬间即交还焦点，不等 switch_cookie 的网络往返
-        l[sel] ? switch_cookie(l[sel], { focusBackNow: true }) : toast('饼干信息无效', 0, { type: 'error' });
+        l[sel] ? switch_cookie(l[sel], { focusBackNow: true, caller: 'dropdown:site' }) : toast('饼干信息无效', 0, { type: 'error' });
       }
       scheduleCookieDropdownFocusRestore(this, 120);
       if (!this.__focusBackTarget) delete this.__openedValue;
@@ -10074,13 +10719,13 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
     if(!$('.h-preview-box').length) return;
     const cur=getCurrentCookie();
     const $uid = $('.h-preview-box .h-threads-info-uid');
-    const listUnavailable = isCookieListUnavailable(getCookiesList());
+    const listUnavailable = isCookieListUnavailableLogged(getCookiesList(), 'dropdown-init');
     if (listUnavailable) {
       const likely = getLikelyActiveCookie();
       const name = likely && likely.name ? abbreviateName(likely.name) : '未知';
       $uid.text(`已退出登录，无法获取列表，当前饼干可能为:${name}`).css('color', 'red');
       getCookieMatchedByCurrentUserhash().then(matched => {
-        if (!matched || !matched.name || !isCookieListUnavailable(getCookiesList())) return;
+        if (!matched || !matched.name || !isCookieListUnavailableLogged(getCookiesList(), 'dropdown-guard')) return;
         $uid.text(`已退出登录，无法切换饼干，当前实际作用饼干为:${abbreviateName(matched.name)}`).css('color', 'red');
         if (typeof markAllCookies === 'function') {
           try {
@@ -35528,6 +36173,7 @@ function 注册自动保存编辑() {
         onConfirm(selectedHash, pinnedHash);
       } else {
         switch_cookie(targetCookie, {
+          caller: 'f5-refresh',
           silent: false,
           onDone: () => { $m.remove(); onConfirm(selectedHash, pinnedHash); },
           onFail: () => { toast('切换失败，未发送'); $m.remove(); onCancel(); }
@@ -40066,6 +40712,29 @@ function initReplyParamScrollTo() {
       // 授权：首次进入需要授权的版本 → 立刻弹窗（必须读完并点「完成」）；此后只在点「授权」或点灰色开关时打开
       { label: 'startup.batch1.consent', run: () => { try { applyConsentGateStyles(); if (!isConsentTermsRead()) openConsentModal(null); } catch (e) {} }, meta: () => startupPerfDebug.summarizeRoot(document) },
       { label: 'startup.batch1.sessionAlign', run: () => ensureSessionAlignedOnLoad(), meta: () => startupPerfDebug.summarizeRoot(document) },
+      // 站点饼干的载入时对齐（与上面的自定义饼干对齐互补）：
+      // 浏览器重启后 now-cookie 仍在（GM 持久）但会话 userhash 可能已被清，
+      // 若不在此补一次 switchTo，首次访问需鉴权的页面会直接「未应用饼干」。
+      // 触发范围 = 所有 nmbxd 页面（首开即修，最保险）；一致性时零 switchTo。
+      // 页面类型快照：**每次页面加载都先打一条**，这样即使后续所有分支都跳过，
+      // 也能知道"用户当时看到的是什么页面"。排查「未应用饼干」的第一步就是确认
+      // 当前页到底是不是拒绝页（而不是正常页面但发送被拒）。
+      { label: 'startup.batch1.cookiePageType', run: () => {
+          try {
+            const bodyText = document.body ? String(document.body.textContent || '') : '';
+            xdexCookieLog('page:TYPE', {
+              title: String(document.title || '').slice(0, 60),
+              isNotAppliedPage: isNotAppliedCookiePage(),
+              hasPostForm: !!document.querySelector('.h-post-form-title'),
+              nowCookie: xdexDbgCookieTag(getCurrentCookie()),
+              lastUsed: xdexDbgCookieTag(getLastUsedCookie()),
+              sessionUh: xdexCookieFp(readRawUserhashFromCookie()),
+              sessionUhCount: countUserhashCookies(),
+              bodyHead: bodyText.replace(/\s+/g, ' ').trim().slice(0, 150)
+            });
+          } catch (e) {}
+        }, meta: () => startupPerfDebug.summarizeRoot(document) },
+      { label: 'startup.batch1.siteSessionAlign', run: () => ensureSiteCookieSessionOnLoad(), meta: () => startupPerfDebug.summarizeRoot(document) },
       { label: 'startup.batch1.enableHDImageAndLayoutFix', run: () => { if (cfg.enableHDImageAndLayoutFix) enableHDImageAndLayoutFix(document); }, meta: () => startupPerfDebug.summarizeRoot(document) },
       { label: 'startup.batch1.enableHDImage', run: () => { if (cfg.enableHDImageAndLayoutFix) enableHDImage(document); }, meta: () => startupPerfDebug.summarizeRoot(document) },
       { label: 'startup.batch1.applyImageHideMode', run: () => { if (cfg.enableImageHideMode) applyImageHideMode(cfg.applyImageHideMode || 'default', document); }, meta: () => startupPerfDebug.summarizeRoot(document) },

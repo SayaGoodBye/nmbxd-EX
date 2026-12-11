@@ -17,7 +17,15 @@
     __xdexSetUpdateCheckState: '__xdexSetUpdateCheckState',
     __xdexPatchUpdateCheckState: '__xdexPatchUpdateCheckState',
     __xdexGetPostHistoryDebug: '__xdexGetPostHistoryDebug',
-    __xdexClearPostHistoryDebug: '__xdexClearPostHistoryDebug'
+__xdexClearPostHistoryDebug: '__xdexClearPostHistoryDebug',
+    // 饼干链路诊断日志：扩展环境下脚本运行在隔离世界，页面控制台看不到它的 window，
+    // 因此必须经此桥接把命令转发到隔离世界执行，再把结果回传页面。
+    __xdexCookieLog: '__xdexCookieLog',
+    __xdexCookieLogClear: '__xdexCookieLogClear',
+    __xdexCookieLogCount: '__xdexCookieLogCount',
+    __xdexCookieLogDisable: '__xdexCookieLogDisable',
+    __xdexCookieLogEnable: '__xdexCookieLogEnable',
+    __xdexCookieLogStatus: '__xdexCookieLogStatus'
   };
   let updateDebugRequestId = 0;
   let nativeInitContent = typeof window.initContent === 'function' ? window.initContent : null;
