@@ -7095,6 +7095,10 @@ ${markedSwatchHtml}
    * tag 5. 手动切换饼干 + 自动刷新饼干
    * -------------------------------------------------- */
   const abbreviateName = n => n.replace(/\s*-\s*\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}$/, '');
+  // 站点饼干列表第 4 列是「有效时间」（tds[3]），被存进 desc。
+  // "无过期"统一返回 0000-00-00 00:00:00，属于占位符，任何地方都不该显示它。
+  // 抽成共享判据，避免下拉框 / 当前饼干显示 / 确认对话框各写一份而漏改（用户实测踩过）。
+  const isPlaceholderDate = (v) => /^0{4}-0{2}-0{2}([ T]0{2}:0{2}:0{2})?$/.test(String(v || '').trim());
   // 饼干列表缓存的写入时刻：用于判断 P0 判断所依据的列表是否陈旧
   // （getCookiesList 读的是 GM 存储缓存，不是实时请求；只有 refreshCookies 会更新它）。
   const COOKIES_CACHE_AT_KEY = 'xdex-cookies-cache-at';
@@ -9269,7 +9273,9 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
       $d.text('待确认').css('color','red');
     } else if(cur){
       const nm = abbreviateName(cur.name);
-      const suffix = isCustomCookie(cur) ? '' : (cur.desc ? ' - ' + cur.desc : '');
+        // 同下拉框：cur.desc 是列表页「有效时间」列，全零占位日期不显示
+        const _cd = String(cur.desc || '').trim();
+        const suffix = isCustomCookie(cur) ? '' : (!isPlaceholderDate(_cd) && _cd ? ' - ' + _cd : '');
       const invalid = isCustomCookie(cur) && isCustomCookieMarkedInvalid(cur.name);
       $d.text(nm + suffix + (invalid ? '（已失效）' : ''))
         .toggleClass('xdex-cookie-invalid', invalid)
@@ -9456,7 +9462,13 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
     // 站点饼干（服务器权威列表）
     appendGroup('站点饼干', siteIds.map(id => list[id]), (c) => {
       if (!c) return null;
-      const txt = abbreviateName(c.name) + (c.desc ? ' - ' + c.desc : '');
+      // ⚠ c.desc 实际取自列表页第 4 列「有效时间」（tds[3]），不是描述。
+      //   站点对"无过期"的饼干统一返回 `0000-00-00 00:00:00`，
+      //   早期实现无条件拼上 `- desc`，导致下拉框显示成
+      //   `4toUqbm - 0000-00-00 00:00:00`（用户实测反馈）。
+      //   现在：全零占位日期一律不显示；只有真实有效期才附带。
+      const desc = String(c.desc || '').trim();
+      const txt = abbreviateName(c.name) + (!isPlaceholderDate(desc) && desc ? ' - ' + desc : '');
       return $('<option>').attr('value', c.id).text(txt);
     });
     // 自定义饼干（独立存储，刷新服务器列表不会丢失）
@@ -36181,7 +36193,7 @@ function 注册自动保存编辑() {
       const isLastUsed = st && st.isLastUsed;
       const rawName = abbreviateName(cookie.name || '').replace(/ - 0000-00-00 00:00:00$/g, '').trim();
       const rawDesc = (cookie.desc || '').trim();
-      const hasDesc = rawDesc && !/^0{4}-0{2}-0{2}/.test(rawDesc);
+      const hasDesc = rawDesc && !isPlaceholderDate(rawDesc);
       // 自定义饼干的分组标题已经说明来源，这里不再追加“ - 自定义”，避免重复
       const displayName = rawName + (hasDesc && !cookie.custom ? ' - ' + rawDesc : '');
       const isDefault = pref
