@@ -4310,6 +4310,18 @@ $('#favorite-thread-inputs-container').off('click', '.favorite-thread-delete').o
         if (selection.webdav) {
           try { payload.webdavConfig = GM_getValue(WEBDAV_CONFIG_KEY, null); } catch (e) { payload.webdavConfig = null; }
         }
+        // ★ 诊断日志**永不随导出/导入与 WebDAV 同步传播**（用户明确要求）。
+        //   collectFullExportPayload 是逐项显式采集、本就不含日志键；但为防止将来有人
+        //   图省事改成「遍历 GM_listValues 全带走」，这里再做一次显式剔除兜底。
+        //   理由：日志是本地排障用的短生命周期数据（上限 1000 条、持续变化），
+        //   同步它既会混入他人现场，也会让每次同步产生大量无意义 diff。
+        try {
+          Object.keys(payload).forEach((k) => {
+            if (k === 'xdex-cookie-log-ring' || k === 'xdex-cjznkx-log-on' || k.indexOf('xdex-cookie-log') === 0) {
+              delete payload[k];
+            }
+          });
+        } catch (e) {}
         return payload;
       }
       function buildFullExportFile(selection) {
@@ -8686,6 +8698,27 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
   const selectedCookie = getCurrentCookie();
   const signal = controller ? controller.signal : undefined;
   const customSelected = isCustomCookie(selectedCookie);
+  // ★ 只在"可疑"时记录发送起点 —— 正常发送（UI 与身份一致）不留日志，避免噪声淹没偶发问题。
+  //   可疑判据：① 根本没有身份（selectedCookie 为空）却要发送；② 下拉框显示与存储身份不一致。
+  try {
+    const _shown = (function () { try { return $('#cookie-dropdown').val() || null; } catch (e) { return null; } })();
+    const _wantSel = selectedCookie ? (customSelected ? 'custom:' + selectedCookie.name : String(selectedCookie.id)) : '';
+    const _mismatch = !!_shown && String(_shown) !== String(_wantSel);
+    const _noIdentity = !selectedCookie;
+    if (_mismatch || _noIdentity) {
+      xdexCookieLog('send:ANOMALY', {
+        why: _noIdentity ? 'no-identity' : 'dropdown-mismatch',
+        selected: xdexDbgCookieTag(selectedCookie),
+        dropdownShown: _shown,
+        storedNow: xdexDbgCookieTag(getCurrentCookie()),
+        lastUsed: xdexDbgCookieTag(getLastUsedCookie()),
+        siteCookieCount: (function () { try { return Object.keys(getCookiesList() || {}).length; } catch (e) { return -1; } })(),
+        customCookieCount: (function () { try { return Object.keys(getCustomCookies() || {}).length; } catch (e) { return -1; } })(),
+        sessionUh: xdexCookieFp(readRawUserhashFromCookie()),
+        sessionUhCount: countUserhashCookies()
+      });
+    }
+  } catch (e) {}
   let cookieValue = '';
   // 自定义饼干：先等"会话对齐"落定，再决定发送方式。
   //   对齐是异步的（枚举/清理/写入若干次 cookie API）；若用户选完饼干立刻发帖，
@@ -8706,12 +8739,38 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
     // 不再依赖“服务器会话当前是谁”，从根上避免“界面显示 B、实际用 A 发送”。
     cookieValue = await fetchSiteCookieUserhashValue(selectedCookie);
   }
+  // ★ 只在"没解析出显式身份"时记录 —— 那才是"看起来选了饼干却没带上"的分叉点。
+  try {
+    if (!cookieValue) {
+      xdexCookieLog('send:NO-VALUE', {
+        source: customSelected ? 'custom-value-missing' : (selectedCookie && selectedCookie.id ? 'site-export-empty' : 'no-selection'),
+        selected: xdexDbgCookieTag(selectedCookie),
+        sessionAlreadyAligned: sessionAlreadyAligned,
+        sessionUh: xdexCookieFp(readRawUserhashFromCookie())
+      });
+    }
+  } catch (e) {}
   // ★ 发送前登记本次身份：发送成功后 getLastPost/ref/thread 的确认必须带同一枚饼干
   try { setPostHistorySendCookie(cookieValue || ''); } catch (e) {}
   if (!cookieValue) {
     // 解析失败（未登录 / 导出接口异常）：退回“发送前强制切换 + 浏览器 cookie”
+    // ⚠ 这是最危险的路径：若 enforceSwitch 也失败，服务器收到的是**浏览器会话身份**
+    //   （未登录时即为空）。用户看到的"以导入饼干发言"若最终落到这里，日志会指向本分支。
+    try {
+      xdexCookieLog('send:FALLBACK-SESSION', {
+        selected: xdexDbgCookieTag(selectedCookie),
+        willEnforceSwitch: !!(selectedCookie && selectedCookie.id),
+        sessionUhBefore: xdexCookieFp(readRawUserhashFromCookie())
+      });
+    } catch (e) {}
     if (selectedCookie && selectedCookie.id) await ensureSiteCookieSession(selectedCookie);
     const res = await fetch(form.action, { method: form.method, body: fd, credentials: 'include', signal });
+    try {
+      xdexCookieLog('send:FALLBACK-SENT', {
+        status: res && res.status,
+        sessionUhAfter: xdexCookieFp(readRawUserhashFromCookie())
+      });
+    } catch (e) {}
     return res.text();
   }
   const runtime = getXDexRuntimeInfo();
@@ -9030,7 +9089,15 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
     }
     throw new Error('无法识别的输入：请粘贴二维码链接、二维码图片链接或 {"name":…,"cookie":…}');
   }
-  const isCookieListUnavailable = (list) => (!list || Object.keys(list).length === 0) && Object.keys(getCustomCookies()).length === 0;
+  // ★ "站点饼干列表读不到" 与 "连自定义饼干都没有" 是两件事，必须分开：
+  //   原判据把两者用 && 绑在一起 —— 只要本地还有自定义饼干就返回 false，
+  //   于是"登录失效导致站点列表为空"被当成"列表正常"，进而把"会话里仍有、但列表读不到"
+  //   的站点饼干误判为"已被删除"并清空 now-cookie（实测 4toUqbm 案例）。
+  //   现在拆成两个判据：
+  //     isSiteCookieListUnavailable —— 站点列表为空（登录失效/未登录都会这样）
+  //     isCookieListUnavailable     —— 站点列表与自定义饼干**都**空（真正"无饼干可用"）
+  const isSiteCookieListUnavailable = (list) => !list || Object.keys(list).length === 0;
+  const isCookieListUnavailable = (list) => isSiteCookieListUnavailable(list) && Object.keys(getCustomCookies()).length === 0;
   // 带日志的版本：该判定决定走 branch=unavailable（用"最近使用/反推"路径）还是正常路径，
   // 两条路径的行为差异极大，必须能看出判定依据。
   const isCookieListUnavailableLogged = (list, where) => {
@@ -9403,10 +9470,40 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
     const cur = getCurrentCookie();
     const values = $dd.find('option').map((_, el) => el.value).get();
     const want = cur ? (isCustomCookie(cur) ? 'custom:' + cur.name : cur.id) : '';
-    if (want && values.includes(want)) $dd.val(want);
-    else $dd.val(values[0] || '');
-    xdexDbg('dropdown:SET', { want: want || null, inValues: values.includes(want), finalVal: $dd.val() || null, storedNow: xdexDbgCookieTag(getCurrentCookie()), firstOpt: values[0] || null });
-    removeDateString();
+    const inValues = !!(want && values.includes(want));
+    // ★ 当前身份不在选项里（典型：登录失效导致站点列表为空，但会话仍以该饼干发言）。
+    //   此时**必须**插入一个占位项把真实身份显示出来，否则下拉框会回落到 values[0]
+    //   （通常是第一枚自定义饼干），用户看到的是"选了自定义饼干"，实际发言仍是站点饼干。
+    if (!inValues && want) {
+      const label = abbreviateName(cur.name || '') || String(want);
+      $dd.prepend(
+        $('<option>')
+          .attr('value', want)
+          .attr('data-xdex-placeholder', '1')
+          .text(label + '「当前会话身份·列表不可用」')
+      );
+      values.unshift(want);
+    }
+    if (inValues || (!inValues && want)) {
+      $dd.val(want);                              // 始终选中**真实身份**
+    } else {
+      $dd.val(values[0] || '');
+    }
+    const finalVal = $dd.val() || '';
+    // 仅当"有真实身份却仍无法选中"（理论不可达）或"无身份却被迫选了某选项"时才记录
+    const isFallback = !want && !!finalVal;
+    if (isFallback) {
+      xdexCookieLog('dropdown:FALLBACK', {
+        storedNow: xdexDbgCookieTag(cur),
+        want: want || null,
+        finalVal: finalVal,
+        firstOpt: values[0] || null,
+        siteCount: Object.keys(list || {}).length,
+        customCount: Object.keys(getCustomCookies() || {}).length,
+        optionCount: values.length,
+        reason: 'no-identity-but-options-exist'
+      });
+    }
   }
   function scheduleCookieDropdownFocusRestore(dropdown, delay = 120) {
     if (!dropdown) return;
@@ -9791,7 +9888,29 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
           if (list[actualCookieBeforeSync.id]) {
             cur = list[actualCookieBeforeSync.id];
             xdexDbg('branch=actual-adopt', { from: null, to: xdexDbgCookieTag(cur) });
+          } else if (isSiteCookieListUnavailable(list)) {
+            // ★ 站点列表读不到（登录失效 / 未登录）**不等于**这枚饼干被删除。
+            //   实测（4toUqbm）：登录失效后 /Member/User/Cookie/index.html 返回空表，
+            //   但 document.cookie 的 userhash 仍是它 → 发送时照样以它发言。
+            //   若在此清空 now-cookie，就会出现"UI 显示自定义饼干、实际用站点饼干发送"的错位。
+            //   因此保留会话中的身份，并明确提示登录已失效。
+            cur = actualCookieBeforeSync;
+            xdexCookieLog('branch=actual-kept-unavailable', {
+              keep: actualCookieBeforeSync.id,
+              name: abbreviateName(actualCookieBeforeSync.name || ''),
+              siteCookieCount: Object.keys(list || {}).length,
+              customCookieCount: Object.keys(getCustomCookies() || {}).length,
+              reason: 'site-list-empty(login-expired?)'
+            });
+            try {
+              if (!opts.silentLoginExpired) {
+                toast('登录已失效：站点饼干列表读不到，仍沿用会话中的饼干「' +
+                  abbreviateName(actualCookieBeforeSync.name || String(actualCookieBeforeSync.id)) +
+                  '」。请重新登录后再切换饼干', 6000, { queue: false, key: 'login-expired-cookie' });
+              }
+            } catch (e) {}
           } else {
+            // 站点列表**可用**却没有这一枚 → 才是真的被删除
             deletedActualCookie = actualCookieBeforeSync;
             cur = null;
             xdexCookieLog('now-cookie:WRITE', { by: 'refresh:actual-deleted', to: null, was: actualCookieBeforeSync.id });
