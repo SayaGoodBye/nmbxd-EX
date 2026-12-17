@@ -7562,7 +7562,7 @@ function xdexDbgJarBrief(cookies, refValue) {
       const hm = xdexDbgCookieHostMatch(c.domain, pageHost);
       const val = String(c.value || '');
       return {
-        v: val.slice(0, 6) + '..' + val.slice(-4),
+        v: val.slice(0, 16) + '..' + val.slice(-4),
         len: val.length,
         d: c.domain || '(host-only)',
         p: c.path,
@@ -7620,7 +7620,7 @@ async function withJarSwappedUserhash(cookieValue, task, url) {
   xdexDbg('jar:IN', {
     api: getJarCookieApi(),
     pageHost: location.hostname,
-    want: String(cookieValue || '').slice(0, 6) + '..' + String(cookieValue || '').slice(-4),
+    want: String(cookieValue || '').slice(0, 16) + '..' + String(cookieValue || '').slice(-4),
     wantLen: String(cookieValue || '').length,
     before: xdexDbgJarBrief(targets, cookieValue),
     allVariants: _allIn,
@@ -7924,6 +7924,21 @@ async function alignSessionToCookie(cookieValue) {
     };
     // 记录"会话已被对齐到该值"（供发送/交还判断，不依赖 cookie 是否 httpOnly）
     if (result.ok) sessionAlignedValue = value;
+    // ★ 持久化结果（旧实现只有 console.log，跳转即丢；cookie:WRITE 在 jar 路径也不会触发）
+    try {
+      xdexCookieLog('align-session:RESULT', {
+        via: result.via || 'jar',
+        ok: result.ok,
+        valueFp: xdexCookieFp(value),
+        count: result.count,
+        hitDomain: result.hitDomain,
+        templateDomain: result.templateDomain,
+        removed: result.removed,
+        rounds: rounds,
+        domains: domainReport,
+        snapshotDomains: (snapshot && snapshot.domains) ? snapshot.domains.length : 0
+      });
+    } catch (e) {}
     try {
       console.log('[xdex] ★ 会话对齐到所选饼干 → ' + (result.ok ? '成功' : '异常') +
         ' ｜ 探针=' + domainReport.map(d => d.host + ':' + (d.count < 0 ? 'read-fail' : d.count) + (d.valuesOk ? '✓' : '✗')).join(' ') +
@@ -7934,6 +7949,7 @@ async function alignSessionToCookie(cookieValue) {
     return result;
   } catch (err) {
     try { console.warn('[xdex] 会话对齐失败：', err && err.message ? err.message : err); } catch (e) {}
+    try { xdexCookieLog('align-session:RESULT', { via: 'jar', ok: false, reason: 'error', error: err && err.message ? String(err.message).slice(0, 80) : String(err).slice(0, 80) }); } catch (e) {}
     return { ok: false, reason: 'error', error: err && err.message ? err.message : String(err) };
   }
   };
@@ -7969,6 +7985,19 @@ function alignSessionToCookieViaDocument(cookieValue) {
   const valueMatches = values.length === 1 && String(values[0]) === String(value);
   if (valueMatches) sessionAlignedValue = value;
   const hitDomain = usingDomainScope ? scopes.apex : '(host-only)';
+  // ★ 持久化结果（同上：脚本端只有 console.log，跳转即丢）
+  try {
+    xdexCookieLog('align-session:RESULT', {
+      via: 'document',
+      ok: valueMatches,
+      valueFp: xdexCookieFp(value),
+      count: values.length,
+      hitDomain: hitDomain,
+      templateDomain: hitDomain,
+      removed: 0,
+      rounds: 1
+    });
+  } catch (e) {}
   try {
     console.log('[xdex] ★ 会话对齐到所选饼干（document.cookie）→ ' + (valueMatches ? '成功' : '异常') +
       ' ｜ 现有枚数=' + values.length + ' ｜ 写入作用域=' + hitDomain);
@@ -8052,10 +8081,63 @@ function __xdexGetLogRing() {
   } catch (e) { __xdexCookieLogRing = []; }
   return __xdexCookieLogRing;
 }
+// 跨标签共享 ring（多标签/多窗口）：
+//   GM 存储是全局的，但每个标签页各有一份内存 ring；旧实现每次写入都
+//   `GM_setValue(KEY, 本地ring)` 整份覆盖 → 其他标签页的日志被直接冲掉
+//   （实测 2026-12-15：导出 105 条，存储只剩 53 条且 path 互不相同）。
+//   现在落盘前从 GM 读回最新 ring 并合并（按 ts+tag+path 去重），保证任何
+//   标签页写入都不会丢失其它标签页的日志。
+function __xdexMergeLogRing(local, remote) {
+  const out = [];
+  const seen = Object.create(null); // key -> [entry, ...]
+  const push = (x) => {
+    if (!x || typeof x !== 'object') return;
+    // 常规路径只用轻量键（ts|tag|path|host）判重，不序列化整条；
+    // 键碰撞时才逐条比内容，避免同毫秒内两条不同事件被误删。
+    const k = String(x.ts || '') + '|' + String(x.tag || '') + '|' + String(x.path || '') + '|' + String(x.host || '');
+    const bucket = seen[k];
+    if (!bucket) { seen[k] = [x]; out.push(x); return; }
+    let sig = null;
+    try { sig = JSON.stringify(x); } catch (e) {}
+    for (let i = 0; i < bucket.length; i++) {
+      try { if (JSON.stringify(bucket[i]) === sig) return; } catch (e) {}
+    }
+    bucket.push(x);
+    out.push(x);
+  };
+  // 远端优先（它包含其它标签页已落盘的全部条目），本地条目按时间合并进来
+  (Array.isArray(remote) ? remote : []).forEach(push);
+  (Array.isArray(local) ? local : []).forEach(push);
+  out.sort((a, b) => (Number(a.ts) || 0) - (Number(b.ts) || 0));
+  if (out.length > XDEX_COOKIE_LOG_MAX) out.splice(0, out.length - XDEX_COOKIE_LOG_MAX);
+  return out;
+}
+// 远端（其他标签页/进程）写入 ring 时刷新本地内存副本：
+//   否则本页下次 flush 会用旧副本把别人刚写的条目冲掉。
+//   只监听 remote=true；本地写入已经在内存里，不需要重读。
+//   ⚠ 远端清空（清空指令 → 空数组）必须**直接采纳**，不能合并：
+//     合并会把本页旧副本又写回去，等于清空失败。
+try {
+  if (typeof GM_addValueChangeListener === 'function') {
+    GM_addValueChangeListener(XDEX_COOKIE_LOG_KEY, (_key, _old, next, remote) => {
+      try {
+        if (!remote) return;
+        if (!Array.isArray(next)) return;
+        if (next.length === 0) { __xdexCookieLogRing = []; return; }
+        // 合并而不是覆盖：本页可能刚 push 了还没落盘的条目
+        __xdexCookieLogRing = __xdexMergeLogRing(__xdexCookieLogRing || [], next);
+      } catch (e) {}
+    });
+  }
+} catch (e) {}
 function __xdexFlushLogRing() {
   try {
     if (!__xdexCookieLogEnabled()) return;
-    GM_setValue(XDEX_COOKIE_LOG_KEY, __xdexGetLogRing());
+    const local = __xdexGetLogRing();
+    // 落盘前读回远端最新值并合并：防止用本页旧副本覆盖掉其它标签页刚写的日志
+    const merged = __xdexMergeLogRing(local, GM_getValue(XDEX_COOKIE_LOG_KEY, []));
+    __xdexCookieLogRing = merged;
+    GM_setValue(XDEX_COOKIE_LOG_KEY, merged);
   } catch (e) {}
 }
 function __xdexPersistCookieLog(tag, payload) {
@@ -8095,9 +8177,17 @@ try {
     dump: function (asText) {
       const ring = __xdexGetLogRing();
       const lines = ring.map((x) => '[xdex-cookie] ' + x.tag + ' ' + JSON.stringify(x));
-      const out = asText === false ? ring : lines.join('\n');
-      try { console.log(out); } catch (e) {}
-      return out;
+      // 数组模式（供 copy(__xdexCookieLog(false)) 使用）直接返回，不打印。
+      if (asText === false) return ring;
+      // ⚠ 文本模式必须**逐条** console.log（每条一行单行 JSON），不能拼成一个字符串一次性输出：
+      //   DevTools 导出日志时单条消息会截断在 5000 字符 —— 实测 2026-12-15：105 条拼成
+      //   一个字符串后导出文件只剩前 8 条（第 14 行正好断在 5000 字符处）。
+      //   每条独立一条消息，任何一条都在 5000 字符以内，导出不再丢失。
+      // 也不得 return 全文：DevTools 会回显返回值导致整批日志重复两份（实测 2026-12）。
+      try {
+        for (let i = 0; i < lines.length; i++) console.log(lines[i]);
+      } catch (e) {}
+      return '[xdex-cookie] ' + ring.length + ' entries';
     },
     clear: function () {
       __xdexCookieLogRing = [];
@@ -8174,24 +8264,23 @@ function xdexCookieLog(tag, data) {
       host: location.hostname,
       path: (location.pathname + location.search).slice(0, 80)
     }, data || {});
-    // ★ 两种形态同时输出，各有不可替代的用途：
-    //   ① 单行字符串（含 JSON）——**导出/复制**后仍可读。
-    //      浏览器导出控制台日志时，作为独立参数传入的对象会被折叠成 "Object"，
-    //      字段值全部丢失（实测：7 条 [xdex-cookie] 导出后只剩 "Object"，完全无法诊断）。
-    //      单行字符串则被完整保留，用户 Ctrl+A 复制即可。
-    //   ② 第二参数的对象——控制台里可点击展开，便于即时查看，不受导出丢失影响。
-    // 两次输出共用同一个 payload，不会让内容不一致。
+    // ★ 只输出一条**单行 JSON 字符串**（不再额外打印可展开对象）。
+    //   原因（实测 2026-12 用户日志）：第二条 `console.log(前缀, payload)` 在浏览器导出
+    //   控制台日志时会被折叠成 `{t: '03:36:22.101', host: 'www.nmbxd1.com', …}`，
+    //   既不是可解析的 JSON，又和前一行的完整 JSON 重复，导出后形成大量噪声行。
+    //   单行字符串在导出/复制后仍完整可读，已是唯一需要的形态。
     let json = '';
     try { json = JSON.stringify(payload); } catch (e) { json = '(unserializable)'; }
     console.log('[xdex-cookie] ' + tag + ' ' + json);
-    console.log('[xdex-cookie] ' + tag, payload);
     // 全部同步落盘（用户要求）：跳转/刷新后仍可由 __xdexCookieLog() 导出
     __xdexPersistCookieLog(tag, payload);
   } catch (e) {}
 }
-// userhash 指纹：{ len, sha8, head8, tail4 }。null/空值返回 null，便于区分"没有"与"有值"。
 // sha8 用同步的简易哈希（djb2 变体）——**不能用 crypto.subtle**（异步，日志会乱序）。
-// 它只用于"两次日志是否是同一值"的自比对，不承担密码学用途。
+// userhash 指纹：{ len, sha8, head8, head16, tail4 }。null/空值返回 null，便于区分"没有"与"有值"。
+// head16：用于对照不同环节（导出页解析值 / 页面会话 / switchTo 前后 / jar）的原值前 16 位，
+//   足以识别 `+` 与 `%2B` 之类的转义差异，同时不导出完整 userhash 明文。
+//   长度 ≤ 20 的值只给 head8，避免短值被 head16 整体泄露。
 function xdexCookieFp(value) {
   try {
     if (value === null || value === undefined) return null;
@@ -8208,6 +8297,7 @@ function xdexCookieFp(value) {
       len: s.length,
       sha8: sha8,
       head8: s.slice(0, 8),
+      head16: s.length > 20 ? s.slice(0, 16) : s.slice(0, 8),
       tail4: s.slice(-4)
     };
   } catch (e) {
@@ -8266,29 +8356,66 @@ function isNotAppliedCookiePage() {
     const errText = errNode ? String(errNode.textContent || '') : '';
     const title = String(document.title || '');
     const isJumpPage = /跳转提示/.test(title);
-    const bodyFull = String(document.body ? document.body.textContent : '').replace(/\s+/g, ' ').trim();
+    // 站点成功跳转页（ThinkPHP p.success，如 logout.html 的「:) 登出成功」）不是拒绝页。
+    // 必须在标题门槛之后判：普通页面可能也有 p.success 元素。
+    if (isJumpPage && !errNode && document.querySelector('p.success')) return false;
+    const bodyFullRaw = String(document.body ? document.body.textContent : '').replace(/\s+/g, ' ').trim();
+    // ⚠ 只在**可见文本**里找关键词：body.textContent 会把 <script> 内容也算进去。
+    //   实测（www.nmbxd1.com-1797305947150.log）：/Member/User/Index/logout.html 的
+    //   「登出成功」跳转页被命中并判成 kind:'not-applied'（bodyHead 是 ":) 登出成功 …"），
+    //   原因就是页面内联脚本/模板里带有关键词。克隆 body 并移除 script/style/noscript/template
+    //   后再取 textContent，只保留用户能看到的文字。
+    //   ⚠ 脚本自己注入的隐藏「更新日志」弹窗（#sp_update_log，changelog 含「未应用饼干」）
+    //   同样是真实 DOM 节点：实测 2026-12-15 logout.html 仍被它命中（matched:"未应用饼干"
+    //   而 bodyHead 是登出成功）。因此还要剔除 hidden / display:none / visibility:hidden。
+    let bodyFull = bodyFullRaw;
+    try {
+      const clone = document.body ? document.body.cloneNode(true) : null;
+      if (clone && clone.querySelectorAll) {
+        Array.prototype.forEach.call(
+          clone.querySelectorAll('script, style, noscript, template, #sp_update_log, [hidden]'),
+          function (n) { try { if (n && n.parentNode) n.parentNode.removeChild(n); } catch (e) {} }
+        );
+        Array.prototype.forEach.call(clone.querySelectorAll('[style]'), function (n) {
+          try {
+            const st = String(n.getAttribute('style') || '');
+            if (/display\s*:\s*none|visibility\s*:\s*hidden/i.test(st)) {
+              if (n && n.parentNode) n.parentNode.removeChild(n);
+            }
+          } catch (e) {}
+        });
+        bodyFull = String(clone.textContent || '').replace(/\s+/g, ' ').trim();
+      }
+    } catch (e) {}
     // 站点未登录/拒签页确切的提示语（实测 www.nmbxd1.com-1796974820855.log）：
     //   ":( 必须登入领取饼干后才可以访问 页面自动 跳转 等待时间： 3"
     // 用完整句子而非关键词，避免再被侧边栏文案撞上。
     const LOGIN_WALL_SENTENCE = '必须登入领取饼干后才可以访问';
     const NOT_APPLIED_SENTENCE = '未应用饼干';
+    const NOT_APPLIED_SENTENCE_2 = '用户中心应用饼干';
     const hitByError = isJumpPage && (errText.indexOf(LOGIN_WALL_SENTENCE) !== -1 ||
                                       errText.indexOf(NOT_APPLIED_SENTENCE) !== -1 ||
-                                      errText.indexOf('用户中心应用饼干') !== -1);
+                                      errText.indexOf(NOT_APPLIED_SENTENCE_2) !== -1);
     let hitByBody = false;
     if (!hitByError && isJumpPage) {
       hitByBody = bodyFull.indexOf(LOGIN_WALL_SENTENCE) !== -1 ||
                   bodyFull.indexOf(NOT_APPLIED_SENTENCE) !== -1 ||
-                  bodyFull.indexOf('用户中心应用饼干') !== -1;
+                  bodyFull.indexOf(NOT_APPLIED_SENTENCE_2) !== -1;
     }
     if (hitByError || hitByBody) {
       // bodyHead 从 200 → 80 字符：
       //   实测浏览器导出控制台日志时**单条会被截断**（www.nmbxd1.com-1796974820855.log 里
       //   第三条 notApplied:CHECK 的 bodyHead 值中途截断，导致整行 JSON 无法解析）。
       //   前 80 字已足够辨认页面类型（站点提示语就在最前面）。
+      // matched：记录到底哪个短语命中的（便于判断误报来源）。
+      const _hitText = hitByError ? errText : bodyFull;
+      const _matched = (_hitText.indexOf(LOGIN_WALL_SENTENCE) !== -1) ? LOGIN_WALL_SENTENCE
+        : (_hitText.indexOf(NOT_APPLIED_SENTENCE) !== -1) ? NOT_APPLIED_SENTENCE
+        : (_hitText.indexOf(NOT_APPLIED_SENTENCE_2) !== -1) ? NOT_APPLIED_SENTENCE_2 : '';
       xdexCookieLog('notApplied:CHECK', {
         hit: true,
         by: hitByError ? 'p.error' : 'body',
+        matched: _matched,
         errText: errText.slice(0, 80),
         bodyHead: bodyFull.slice(0, 80),
         title: title.slice(0, 40),
@@ -8353,8 +8480,8 @@ function ensureSiteCookieSessionOnLoad() {
       // 异步的 export/verdict/switch 有可能来不及执行，日志会在此后中断。
       // 记下"本应出现什么"，就能从日志判断是"中断了"还是"逻辑没走到"。
       expect: [
-        'export:FETCH', 'export:PARSE', 'align:VERDICT',
-        'switch_cookie:IN', 'cookie:WRITE', 'align:AFTER'
+        'export:FETCH', 'export:PARSE', 'align:VERDICT', 'align:skip',
+        'switch_cookie:IN', 'switchTo:RESP', 'switch:STATE', 'align:AFTER'
       ]
     });
     // 读不到（HttpOnly / 跨容器写入）：**不做判断也不切换**。
@@ -8648,6 +8775,9 @@ async function ensureSiteCookieSession(cookie) {
 // 解析任意站点饼干的真实 userhash：读取该饼干的导出页（含二维码文本），本地解析。
 // 这样发送时不再依赖“服务器会话当前是谁”，彻底避免“界面显示 B、实际用 A 发送”。
 const siteCookieValueCache = new Map();
+// 最近一次发送瞬间的身份快照（send:PRE 的精华）。只存内存、不进 ring（正常路径静默）；
+// 发送被拒时随 send:FAIL 一起落盘，才能证明「发送那一刻会话带出去的到底是谁」。
+let lastSendIdentitySnapshot = null;
 async function fetchSiteCookieUserhashValue(cookie) {
   const id = String((cookie && cookie.id) || '').trim();
   if (!id) return '';
@@ -8803,10 +8933,26 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
       docValue: (() => {
         try {
           const m = String(document.cookie || '').match(/(?:^|;\s*)userhash=([^;]*)/);
-          return m ? m[1].slice(0, 6) + '..' + m[1].slice(-4) : null;
+          return m ? m[1].slice(0, 16) + '..' + m[1].slice(-4) : null;
         } catch (e) { return null; }
       })()
     });
+    // 同一快照存内存：发送被拒时随 send:FAIL 落盘（正常路径不写 ring，保持静默）
+    try {
+      lastSendIdentitySnapshot = {
+        runtime: runtime && runtime.kind,
+        source: customSelected ? 'custom' : 'site-export',
+        selected: xdexDbgCookieTag(selectedCookie),
+        docUH: _docUH,
+        docValue: (function () {
+          try {
+            const m = String(document.cookie || '').match(/(?:^|;\s*)userhash=([^;]*)/);
+            return m ? m[1].slice(0, 16) + '..' + m[1].slice(-4) : null;
+          } catch (e) { return null; }
+        })(),
+        jarUserhash: _jarNow
+      };
+    } catch (e) {}
     // ★ 一句话结论：发送瞬间，会话会带出去的那枚 userhash 是否就是我们所选的身份
     try {
       const _want = String(cookieValue || '');
@@ -9670,11 +9816,123 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
         listHasIt: listHasIt
       });
     } catch (e) {}
+    // ★ 切换前/后对比日志（只读，不改行为）：
+    //   一次切换跨两条 switch:STATE（phase=before / after），凭 id+ts 关联：
+    //     · switcher.*  = 下拉框 #cookie-dropdown 当前显示（用户看到的）
+    //     · stored.*    = GM 存储 now-cookie（脚本认为的身份）
+    //     · session.*   = document.cookie 里的 userhash（浏览器实际会带出去的）
+    //     · jar         = 容器接口的全貌（扩展/QwQNT 才有；含 HttpOnly 与 domain/path）
+    //     · want        = 本次要切到的身份
+    //   "切换器显示 A、存储 B、会话 C" 三者不一致 → 一眼可见。
+    //   注意：docReadable=false 表示 document.cookie 里读不到（可能 HttpOnly），
+    //   不能据此断定"会话没变"，此时以 jar 的 hit 项为准。
+    // ★ 切换器快照：同时给「原始 value」（下拉框 option 的 value：站点=id / 自定义=custom:<name>）
+    //   与「统一 tag」（xdexDbgCookieTag 口径，可直接和 want/stored 对比）。
+    //   shownText 是用户看到的文本（含缩写与日期），用来和 stored/want 的 name 对照。
+    const _switcherSnap = function () {
+      try {
+        const $dd = $('#cookie-dropdown');
+        const shown = ($dd.length ? $dd.val() : null) || null;
+        const shownTxt = ($dd.length ? ($dd.find('option:selected').text() || '') : '');
+        let shownTag = null;
+        if (shown) {
+          const s = String(shown);
+          if (s.indexOf('custom:') === 0) {
+            const cn = s.slice(7);
+            const cc = { custom: true, name: cn };
+            shownTag = xdexDbgCookieTag(cc);
+          } else {
+            let list = null;
+            try { list = getCookiesList(); } catch (e) {}
+            const c = list && list[s] ? list[s] : null;
+            shownTag = c ? xdexDbgCookieTag(c) : ('site:' + s + '/?');
+          }
+        }
+        return { shown: shown, shownTag: shownTag, shownText: shownTxt.slice(0, 40) || null };
+      } catch (e) { return { shown: null, shownTag: null, shownText: null }; }
+    };
+    // ★ 异步读取 jar 后落日志（jarGetAllCookies 在扩展/QwQNT 是 async；脚本端没有该接口）
+    const _logSwitchState = async function (phase, extra) {
+      try {
+        const sw = _switcherSnap();
+        const raw = readRawUserhashFromCookie();
+        const base = {
+          phase: phase,
+          kind: isCustomCookie(cookie) ? 'custom' : 'site',
+          id: cookie.id,
+          name: abbreviateName(cookie.name || ''),
+          caller: opts.caller || (silent ? 'auto(silent-unlabeled)' : 'user'),
+          want: xdexDbgCookieTag(cookie),
+          switcher: sw,
+          stored: xdexDbgCookieTag(getCurrentCookie()),
+          session: { docReadable: raw !== null, fp: xdexCookieFp(raw), count: countUserhashCookies() },
+          // ★ 页面饼干（document.cookie）：除 userhash 外的身份相关项，判断是否被其他 cookie 干扰
+          pageCookies: (function () {
+            try {
+              const dc = String(document.cookie || '');
+              const names = [];
+              dc.split(/;\s*/).forEach(function (kv) {
+                const k = kv.split('=')[0];
+                if (k && names.indexOf(k) === -1) names.push(k);
+              });
+              return { names: names.slice(0, 20), userhashCount: (dc.match(/(?:^|;\s*)userhash=/g) || []).length, len: dc.length };
+            } catch (e) { return null; }
+          })()
+        };
+        if (typeof xdexDbgJarBrief === 'function' && typeof getJarCookieApi === 'function' && getJarCookieApi()) {
+          try { base.jar = xdexDbgJarBrief(await jarGetAllCookies(location.href), raw); }
+          catch (e) { base.jar = 'err'; }
+        }
+        // ★ effective：页面实际会带出去的 userhash（= jar 里 hit:true 那枚；无 jar 接口时退化为 document.cookie 可读值）
+        try {
+          let eff = null;
+          if (Array.isArray(base.jar)) {
+            const hits = base.jar.filter(function (x) { return x && x.hit === true; });
+            eff = hits.length ? hits.map(function (x) { return { v: x.v, d: x.d, p: x.p, len: x.len }; }) : [];
+          }
+          base.effective = { source: Array.isArray(base.jar) ? 'jar-hit' : 'document.cookie', hits: eff, docFp: xdexCookieFp(readRawUserhashFromCookie()) };
+        } catch (e) { base.effective = null; }
+        // ★ 对比结论：切换器显示 / 存储 / 实际作用 / 目标，四者是否一致（不依赖人肉读指纹）
+        try {
+          const _want = base.want;
+          const _swTag = base.switcher && base.switcher.shownTag;
+          const _sto = base.stored;
+          const _docFp = base.session && base.session.fp ? base.session.fp.sha8 : null;
+          // 目标身份的真实 userhash（能拿到才比对 sessionVsWant）：
+          //   自定义饼干 → 定义值；站点饼干 → 导出页缓存（P0 对齐/发送路径已取过）。
+          let _wantRaw = '';
+          try {
+            if (isCustomCookie(cookie)) _wantRaw = String(getCustomCookieValue(cookie.name) || '');
+            else if (typeof siteCookieValueCache !== 'undefined' && siteCookieValueCache.get) {
+              _wantRaw = String(siteCookieValueCache.get(String(cookie.id)) || '');
+            }
+          } catch (e) {}
+          const _wantFp = xdexCookieFp(_wantRaw || null);
+          base.wantFp = _wantFp;
+          base.compare = {
+            switcherVsStored: (_swTag && _sto) ? (String(_swTag) === String(_sto)) : null,
+            storedVsWant: (_sto && _want) ? (String(_sto) === String(_want)) : null,
+            switcherVsWant: (_swTag && _want) ? (String(_swTag) === String(_want)) : null,
+            docReadable: !!(base.session && base.session.docReadable),
+            // ★ 会话(userhash) 是否等于目标身份 —— "切换到底成没成"的直接判据。
+            //   此前 compare 只有 UI/存储 的对比，ack-ok-but-session-unchanged 现场里
+            //   三个布尔全 true 而 session 其实没变，必须靠人肉对指纹才能发现。
+            sessionVsWant: (base.session && base.session.fp && _wantFp)
+              ? (String(base.session.fp.sha8) === String(_wantFp.sha8)) : null,
+            docFp: _docFp,
+            wantFp: _wantFp ? _wantFp.sha8 : null
+          };
+        } catch (e) { base.compare = null; }
+        xdexCookieLog('switch:STATE', Object.assign(base, extra || {}));
+      } catch (e) {}
+    };
+    _logSwitchState('before');
     // 自定义饼干：本地状态 + 把站点会话对齐到该饼干（等价原生 switchTo，且不还原）
     if (isCustomCookie(cookie)) {
       const customValue = getCustomCookieValue(cookie.name);
       if (!customValue) {
         if (!silent) toast('该自定义饼干已被删除，请重新导入', 0, { type: 'error' });
+        _logSwitchState('after', { ok: false, reason: 'custom-value-missing' });
         onFail && onFail();
         return;
       }
@@ -9708,10 +9966,22 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
               }
               // 对齐后刷新页面内所有依赖会话身份的显示（饼干预览 / 只看饼干标记等）
               try { updateCurrentCookieDisplay(getCurrentCookie()); updateDropdownUI(getCookiesList()); } catch (e) {}
-            } catch (e) {}
+              // ★ 自定义切换后的 after 快照（旧实现只在 before 记录，after 一条都没有）
+              _logSwitchState('after', {
+                ok: !!(res && res.ok),
+                via: (res && res.via) || null,
+                reason: (res && res.reason) || null
+              });
+            } catch (e) {
+              _logSwitchState('after', { ok: false, reason: 'after-throw' });
+            }
           });
+        } else {
+          _logSwitchState('after', { ok: true, via: 'none' });
         }
-      } catch (e) {}
+      } catch (e) {
+        _logSwitchState('after', { ok: false, reason: 'align-throw' });
+      }
       return;
     }
     // ★ 选择即回归焦点：不等网络往返，避免换饼期间（网络延迟时）阻塞用户输入
@@ -9730,9 +10000,80 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
     //   见"本地有记录"就直接 return，再也不会重切，会话永远建立不起来 → 每页都提示「未应用饼干」。
     //   这正好解释"只有第一枚出问题"：第一枚是唯一会被自动写进 now-cookie 的那枚。
     const switchRequest = () => new Promise((resolve, reject) => {
+      const _before = readRawUserhashFromCookie();
+      // 目标身份的真实 userhash（若已知：导出页缓存）。用于 jar[].sameAsWant 与 afterMatchesWant。
+      let _wantRaw = '';
+      try {
+        if (typeof siteCookieValueCache !== 'undefined' && siteCookieValueCache.get) {
+          _wantRaw = String(siteCookieValueCache.get(String(cookie.id)) || '');
+        }
+      } catch (e) {}
+      // ★ 手动下拉切换时 siteCookieValueCache 通常为空（此前只有 P0 对齐/发送路径才去取导出页值），
+      //   导致 switchTo:RESP 的 wantKnown:false / wantFp:null / afterMatchesWant:null、
+      //   jar[].sameAsWant 退化为拿切换后的值自比（恒 true，误导）。
+      //   这里在发起 switchTo 的同时补取导出页目标值（不阻塞切换；.done 里再 await 等它落定）。
+      const _wantPromise = (!_wantRaw && typeof fetchSiteCookieUserhashValue === 'function')
+        ? fetchSiteCookieUserhashValue(cookie).catch(() => '')
+        : Promise.resolve('');
       $.get(`${location.origin}/Member/User/Cookie/switchTo/id/${cookie.id}.html`)
-        .done((text) => {
+        .done(async (text) => {
           const res = parseThinkPhpResult(text);
+          const _after = readRawUserhashFromCookie();
+          // 补取的导出页目标值（若已有缓存则 _wantPromise 立即 resolve 空串）
+          try {
+            if (!_wantRaw) {
+              const _w = await _wantPromise;
+              if (_w) _wantRaw = String(_w);
+            }
+          } catch (e) {}
+          // ★ 持久化 switchTo 的完整结果：站点 ack 成功但会话没变，正是
+          //   「能看到鉴权版块、发帖却报未应用」的典型形态，必须能从日志区分：
+          //     ackOk=true 且 changed=false → 服务器接受了但没换会话（饼干未在用户中心应用）
+          //     ackOk=false → 服务器明确拒绝（p.error，如「饼干不存在」）
+          try {
+            // ★ 这是「为什么 ack 成功却没换会话」的调查结论字段集合：
+            //   ① docReadable：document.cookie 里是否读得到 userhash（HttpOnly 时为 false）
+            //   ② jar：容器接口读到的**全部 userhash 枚**（domain/path/hit/sameAsWant）
+            //      —— 用来看是不是写到了别的域/路径，或有影子 cookie 抢先
+            //   ③ setCookie 恒 unknown：fetch 读不到 Set-Cookie（forbidden header），
+            //      先标注出来；确实要看得在网络面板看
+            //   ④ verdict：把结论直接算成一句话，不用人肉比对两个指纹
+            let _jar = null;
+            try {
+              if (typeof getJarCookieApi === 'function' && getJarCookieApi()) {
+                // 比较基准：已知目标身份则用目标；未知则退化为切换后的会话值（sameAsWant 仍可读）
+                _jar = xdexDbgJarBrief(await jarGetAllCookies(location.href), _wantRaw || _after);
+              }
+            } catch (e) { _jar = 'err:' + String((e && e.message) || e).slice(0, 30); }
+            const _st = String(text || '');
+            const _hasP = /<p\s+class\s*=\s*["']?success/i.test(_st);
+            xdexCookieLog('switchTo:RESP', {
+              id: cookie.id,
+              name: abbreviateName(cookie.name || ''),
+              ackOk: res.ok !== false,
+              msg: res.message ? String(res.message).slice(0, 60) : null,
+              bodyLen: _st.length,
+              successPage: _hasP,
+              sessionBefore: xdexCookieFp(_before),
+              sessionAfter: xdexCookieFp(_after),
+              changed: String(_before) !== String(_after),
+              sessionUhCount: countUserhashCookies(),
+              docReadable: _before !== null,
+              wantKnown: !!_wantRaw,
+              wantFp: xdexCookieFp(_wantRaw || null),
+              afterMatchesWant: _wantRaw ? (String(_after) === String(_wantRaw)) : null,
+              jar: _jar,
+              setCookie: 'unknown(fetch-forbidden)',
+              verdict: (function () {
+                if (res.ok === false) return 'server-rejected:' + String(res.message || '');
+                if (String(_after) === String(_before)) {
+                  if (_wantRaw && String(_after) === String(_wantRaw)) return 'ok-already-want';
+                  return _before === null ? 'ack-ok-but-doc-unreadable(可能HttpOnly)' : 'ack-ok-but-session-unchanged';
+                }
+                return 'ok-changed';
+              })()
+            });
+          } catch (e) {}
           if (res.ok === false) {
             xdexDbg('switchTo:RESP-ERROR', { id: cookie.id, msg: res.message });
             reject(new Error(res.message || '饼干切换失败'));
@@ -9740,7 +10081,34 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
           }
           resolve(text);
         })
-        .fail((xhr) => {
+        .fail(async (xhr) => {
+          try {
+            try {
+              if (!_wantRaw) {
+                const _w = await _wantPromise;
+                if (_w) _wantRaw = String(_w);
+              }
+            } catch (e) {}
+            let _jar2 = null;
+            try {
+              if (typeof getJarCookieApi === 'function' && getJarCookieApi()) {
+                _jar2 = xdexDbgJarBrief(await jarGetAllCookies(location.href), _wantRaw || _before);
+              }
+            } catch (e) { _jar2 = 'err'; }
+            xdexCookieLog('switchTo:RESP', {
+              id: cookie.id,
+              name: abbreviateName(cookie.name || ''),
+              ackOk: false,
+              httpFail: true,
+              status: (xhr && xhr.status) || 0,
+              sessionBefore: xdexCookieFp(_before),
+              sessionAfter: xdexCookieFp(readRawUserhashFromCookie()),
+              wantKnown: !!_wantRaw,
+              wantFp: xdexCookieFp(_wantRaw || null),
+              jar: _jar2,
+              verdict: 'http-fail:' + ((xhr && xhr.status) || 0)
+            });
+          } catch (e) {}
           xdexDbg('switchTo:HTTP-FAIL', { id: cookie.id, status: xhr && xhr.status });
           reject(new Error('切换请求失败（HTTP ' + ((xhr && xhr.status) || '?') + '）'));
         });
@@ -9765,6 +10133,8 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
         updateDropdownUI(getCookiesList());
         removeDateString();
         updatePreviewCookieId();
+        // ★ 切换后：UI 已刷新、now-cookie 已写 —— 此时再拍一次对比快照
+        _logSwitchState('after', { ok: true });
         // 已切回站点饼干：清掉对齐标记，让后续 restore() 恢复正常还原语义
         try { if (typeof clearSessionAlignedMark === 'function') clearSessionAlignedMark(); } catch (e) {}
         // 切换成功后，将焦点移回到 textarea（兜底：即时恢复可能被后续 UI 更新打断）
@@ -9781,10 +10151,17 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
       if (!silent) {
         toast(reason ? ('切换失败：' + reason) : '切换失败，请重试', 0, { type: 'error' });
       }
+      _logSwitchState('after', { ok: false, reason: reason || null });
       xdexDbg('switchTo:FAIL', { id: cookie.id, name: abbreviateName(cookie.name || ''), reason });
       onFail && onFail();
     };
-    Promise.resolve(runSwitch).then(onSwitchOk, onSwitchFail);
+      // ★ 必须 **返回** 这个 Promise：ensureSiteCookieSessionOnLoad（P0 载入对齐）会
+      //   `Promise.resolve(switch_cookie(...)).then(读回 cookie 校验)`。
+      //   旧实现漏了 return → P0 实际在等 undefined，微任务里立刻继续 →
+      //   校验必然读到**切换前**的旧 cookie → align:AFTER.ok 恒为 false、
+      //   熔断计数虚增，而真正的 switchTo 还在后台跑（日志里 switch-site 写入比
+      //   align:AFTER 晚 1 秒多，就是这个原因）。
+      return Promise.resolve(runSwitch).then(onSwitchOk, onSwitchFail);
   }
   function autoApplyFirstCookieIfNeeded(list, opts = {}) {
       const ids = Object.keys(list || {});
@@ -11052,13 +11429,126 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
       if (imgBox) imgBox.classList.remove('h-active');
     }
   }
+  // === 富文本图片粘贴兜底：把「复制图像（富文本）」写出的 <img src> 回取成文件附带 ===
+  // 背景：复制 GIF/APNG 时剪贴板只写入 `web image/gif`（Chrome 自定义格式）+ text/html + text/plain，
+  //   paste 事件里 clipboardData.files / items 拿不到文件，原有粘贴上传逻辑捕获不到。
+  // 约束（避免误把普通网页外链图当附件）：
+  //   ① 只在没有真实图像文件时启用；
+  //   ② HTML 必须恰好是一张 <img>，且没有可见文字；
+  //   ③ text/plain 为空或恰好等于该图片 URL（这正是本脚本/扩展复制端写出的固定形态）；
+  //   ④ 只允许 http(s)，取回后必须魔数判定为 image/*（不信响应头）。
+  let __xdexRichPasteToken = 0;
+  const XDEX_RICH_PASTE_MAX_BYTES = 20 * 1024 * 1024;
+  function __xdexRichPasteImageUrl(dt) {
+    let html = '';
+    let plain = '';
+    try { html = String(dt.getData('text/html') || ''); } catch (e) {}
+    try { plain = String(dt.getData('text/plain') || '').trim(); } catch (e) {}
+    if (!html) return '';
+    // 去掉注释后再判断：Chromium 可能补 <meta charset>、<!--StartFragment--> 之类外壳
+    const cleaned = html.replace(/<!--[\s\S]*?-->/g, '').trim();
+    const imgs = cleaned.match(/<img\b[^>]*>/gi) || [];
+    if (imgs.length !== 1) return '';
+    const srcMatch = imgs[0].match(/\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
+    if (!srcMatch) return '';
+    // 复制端写入的是转义过的属性值（& → &amp; 等）：还原后与 text/plain 的原 URL 比较/请求
+    const url = String(srcMatch[1] || srcMatch[2] || srcMatch[3] || '')
+      .replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+      .replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+      .replace(/&amp;/g, '&')
+      .trim();
+    if (!url) return '';
+    // 图片标签之外不得有可见文字（HTML 实体空格忽略）
+    const textOnly = cleaned
+      .replace(/<img\b[^>]*>/gi, '')
+      .replace(/<[^>]*>/g, '')
+      .replace(/&nbsp;/gi, '')
+      .replace(/\s+/g, '');
+    if (textOnly) return '';
+    if (plain && plain !== url) return '';
+    if (!/^https?:\/\//i.test(url)) return '';
+    return url;
+  }
+  function __xdexRichPasteFileName(url, mime) {
+    const EXT_BY_MIME = {
+      'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif', 'image/webp': 'webp',
+      'image/bmp': 'bmp', 'image/avif': 'avif', 'image/svg+xml': 'svg'
+    };
+    const want = EXT_BY_MIME[mime] || (String(mime).split('/')[1] || 'png').replace(/[^a-z0-9]/gi, '') || 'png';
+    let base = '';
+    try { base = decodeURIComponent(new URL(url).pathname.split('/').pop() || ''); } catch (e) {}
+    base = String(base || '').replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 80);
+    if (!base) base = 'pasted-' + Date.now();
+    // 扩展名以魔数为准（服务器可能把 .gif 标成 image/jpeg，或反之）
+    if (!new RegExp('\\.' + want + '$', 'i').test(base)) {
+      base = /\.\w{1,5}$/.test(base) ? base.replace(/\.\w{1,5}$/, '.' + want) : base + '.' + want;
+    }
+    return base;
+  }
+  function __xdexPasteImageInput() {
+    return document.querySelector('.qp-body input[type="file"][name="image"]')
+      || document.querySelector('#h-post-form input[type="file"][name="image"]')
+      || document.querySelector('input[type="file"][name="image"]');
+  }
+  function __xdexAttachPastedFile(file) {
+    const fileInput = __xdexPasteImageInput();
+    if (!fileInput) return false;
+    try {
+      const dt = new DataTransfer();
+      dt.items.add(file);
+      fileInput.files = dt.files;
+    } catch (e) { return false; }
+    if (typeof updatePreviewImageFromFile === 'function') updatePreviewImageFromFile(file);
+    try { fileInput.dispatchEvent(new Event('input', { bubbles: true })); } catch (e) {}
+    try { fileInput.dispatchEvent(new Event('change', { bubbles: true })); } catch (e) {}
+    return true;
+  }
+  async function tryAttachImageFromRichClipboard(e) {
+    if (!e || e.__xdexRichPasteHandled) return false;
+    e.__xdexRichPasteHandled = true;
+    const dt = e.clipboardData || (e.originalEvent && e.originalEvent.clipboardData);
+    if (!dt) return false;
+    const url = __xdexRichPasteImageUrl(dt);
+    if (!url) return false;
+    // 当前页面没有上传输入（例如只是浏览串）时空取一张图没有意义
+    if (!__xdexPasteImageInput()) return false;
+    // 文件会被作为附件上传：阻止浏览器默认粘贴，否则正文里会多出一行图片 URL
+    // （qcclip 等剪贴板软件会同时提供 text/html + text/plain）。
+    try { e.preventDefault(); } catch (e0) {}
+    const token = ++__xdexRichPasteToken;
+    let blob = null;
+    try {
+      blob = await gmRequestBlob(url);
+    } catch (err) {
+      try { blob = await fetchImageBlobByBrowser(url); } catch (err2) { return false; }
+    }
+    // 后一次粘贴胜出：避免两次识别竞态把旧图写进文件框
+    if (token !== __xdexRichPasteToken) return false;
+    if (!blob || !blob.size) return false;
+    if (blob.size > XDEX_RICH_PASTE_MAX_BYTES) {
+      try { if (typeof toast === 'function') toast('粘贴的图片超过 20MB，未自动附带'); } catch (e1) {}
+      return false;
+    }
+    let mime = '';
+    try { mime = await detectImageMimeTypeFromMagic(blob); } catch (e2) {}
+    if (!mime) {
+      const declared = String(blob.type || '').split(';')[0].trim().toLowerCase();
+      if (/^image\//.test(declared)) mime = declared;
+    }
+    if (!mime) return false;
+    let file;
+    try {
+      file = new File([blob], __xdexRichPasteFileName(url, mime), { type: mime, lastModified: Date.now() });
+    } catch (e3) { return false; }
+    return __xdexAttachPastedFile(file);
+  }
   // === 全局：绑定粘贴图片预览（幂等），供 enhanceIsland 与 REPLY 浮窗 open() 共用 ===
   function bindPasteImagePreviewOnce() {
     if (bindPasteImagePreviewOnce.__bound) return;
     bindPasteImagePreviewOnce.__bound = true;
     document.addEventListener('paste', function (e) {
-      const items = (e.clipboardData || e.originalEvent?.clipboardData)?.items || [];
-      if (!items.length) return;
+      const dt = e.clipboardData || e.originalEvent?.clipboardData;
+      const items = (dt && dt.items) || [];
       let file = null;
       for (const it of items) {
         if (it.kind === 'file') {
@@ -11069,12 +11559,19 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
           }
         }
       }
-      if (!file) return;
+      if (!file) {
+        // 富文本复制（web image/gif 等自定义格式）在 paste 事件里没有文件：走 HTML→URL→原图回取
+        tryAttachImageFromRichClipboard(e);
+        return;
+      }
       // 优先取浮窗内的 file input，否则取原表单的
       const fileInput = document.querySelector('.qp-body input[type="file"][name="image"]')
         || document.querySelector('#h-post-form input[type="file"][name="image"]')
         || document.querySelector('input[type="file"][name="image"]');
       if (fileInput) {
+        // 剪贴板软件（qcclip 等）常把同一张图同时写成「文件 + 本地路径/链接文本」。
+        // 文件已经写进上传框，若还让浏览器默认粘贴，正文里会多出一行路径或 URL。
+        try { e.preventDefault(); } catch (_) {}
         try {
           const dt = new DataTransfer();
           dt.items.add(file);
@@ -21425,6 +21922,20 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
                 looksNotApplied: /未应用饼干|用户中心应用饼干/.test(msg),
                 looksLoginWall: /并没有权限|已失效|饼干无效|请先登录|未登录/.test(msg)
               });
+              // ★ 持久化到 [xdex-cookie] ring：这是「1/3 饼干无法鉴权 / 发送被拒」唯一的服务器现场，
+              //   原先只 console.log（xdexDbg 不落盘），导出日志拿不到。
+              //   随附发送瞬间的身份快照（send:PRE 存的内存值），用于对照「显式身份 vs 会话身份」。
+              xdexCookieLog('send:FAIL', {
+                serverMsg: msg.slice(0, 120),
+                looksNotApplied: /未应用饼干|用户中心应用饼干/.test(msg),
+                looksLoginWall: /并没有权限|已失效|饼干无效|请先登录|未登录/.test(msg),
+                kind: isCustomCookie(_sc) ? 'custom' : 'site',
+                cookieName: _sc ? abbreviateName(_sc.name || _sc.id || '') : null,
+                isCustomMarkedInvalid: isCustomCookie(_sc) && _sc.name ? isCustomCookieMarkedInvalid(_sc.name) : null,
+                docUH: xdexDbgDocUserhash(),
+                jarUserhash: _jarAfter,
+                pre: lastSendIdentitySnapshot
+              });
             } catch (e) {}
             // 「未应用饼干」不等于饼干失效：有效饼干只要没在所属账号的用户中心应用过，
             // 服务器也会这样回执。因此这里不写死失效标记，只提示用户去账号侧确认；
@@ -21660,6 +22171,17 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
         .catch((err) => {
           console.error('[interceptReplyForm] fetch error:', err);
           clearSubmitPreflightStatus();
+          // 发送请求本身异常（超时/断网/切换失败抛错）同样是"没发出去"或"结果未知"的现场，
+          // 与 send:FAIL（服务器回执）互补：这里落盘错误类型 + 发送前身份快照。
+          try {
+            xdexCookieLog('send:ERROR', {
+              name: (err && err.name) || null,
+              message: String((err && err.message) || err || '').slice(0, 140),
+              abort: !!(err && err.name === 'AbortError'),
+              network: isSubmitNetworkError(err),
+              pre: lastSendIdentitySnapshot
+            });
+          } catch (e) {}
           if (err && err.name === 'AbortError') {
             form.__submitUnknown = true;
             toast('提交超时：结果未知，请刷新页面确认是否已发出，避免重复提交。', 0, { type: 'error', key: 'send-error' });
@@ -25516,11 +26038,17 @@ function 注册自动保存编辑() {
         if (files.length) {
           const fileInput = document.querySelector('input[type="file"][name="image"]');
           if (fileInput) {
+            // 同预览绑定：剪贴板软件会附带本地路径/链接文本，附件已接管，阻止默认粘贴
+            try { e.preventDefault(); } catch (_) {}
             fileInput.files = files;
             fileInput.dispatchEvent(new Event('input', { bubbles: true }));
             fileInput.dispatchEvent(new Event('change', { bubbles: true }));
           }
+          return;
         }
+        // 富文本复制（GIF/APNG 等）在 paste 事件里没有文件：从 text/html 的 <img src> 回取原图作为附件。
+        // 与预览绑定的 capture 监听共用同一事件标记，重复调用只会有一次真正取图。
+        tryAttachImageFromRichClipboard(e);
       });
     }
     // 子函数：选择了图片后出现“清除图片”按钮；清除后按钮消失，恢复“选择文件”
@@ -40852,7 +41380,26 @@ function initReplyParamScrollTo() {
       // 当前页到底是不是拒绝页（而不是正常页面但发送被拒）。
       { label: 'startup.batch1.cookiePageType', run: () => {
           try {
-            const bodyText = document.body ? String(document.body.textContent || '') : '';
+            let bodyText = document.body ? String(document.body.textContent || '') : '';
+            try {
+              // 同 notApplied：只取可见文本（排除 script/style 与脚本注入的隐藏弹窗，
+              // 如 #sp_update_log —— 它的 changelog 含「未应用饼干」等词，实测污染过 bodyHead）
+              const _clone = document.body ? document.body.cloneNode(true) : null;
+              if (_clone && _clone.querySelectorAll) {
+                Array.prototype.forEach.call(_clone.querySelectorAll('script, style, noscript, template, #sp_update_log, [hidden]'),
+                  function (n) { try { if (n && n.parentNode) n.parentNode.removeChild(n); } catch (e) {} });
+                Array.prototype.forEach.call(_clone.querySelectorAll('[style]'), function (n) {
+                  try {
+                    const st = String(n.getAttribute('style') || '');
+                    if (/display\s*:\s*none|visibility\s*:\s*hidden/i.test(st)) {
+                      if (n && n.parentNode) n.parentNode.removeChild(n);
+                    }
+                  } catch (e) {}
+                });
+                const _vt = String(_clone.textContent || '');
+                if (_vt) bodyText = _vt;
+              }
+            } catch (e) {}
             xdexCookieLog('page:TYPE', {
               title: String(document.title || '').slice(0, 60),
               isNotAppliedPage: isNotAppliedCookiePage(),

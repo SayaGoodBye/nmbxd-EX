@@ -137,7 +137,11 @@ test('成功切换后必须清除熔断计数', () => {
 test('★★ switchTo 必须校验响应体（p.error → 失败）', () => {
   const i = src.indexOf('const switchRequest = () => new Promise');
   assert(i >= 0, 'switchRequest must be a Promise that inspects the body');
-  const body = src.slice(i, i + 1200);
+  // 用函数边界而不是固定长度切片：switchRequest 内含大段诊断日志（响应正文/前后 cookie/
+  // 网络时序/请求特征），固定长度会随日志增多而失效（已误报两次）。
+  const endAt = src.indexOf('const runSwitch =', i);
+  const body = endAt > i ? src.slice(i, endAt) : src.slice(i, i + 8000);
+  assert(body.length > 300, 'switchRequest body must be found');
   assert(/parseThinkPhpResult\(/.test(body), 'must parse the ThinkPHP result');
   assert(/res\.ok === false/.test(body), 'must reject when p.error is present');
   assert(/reject\(/.test(body), 'must reject on server-side error');
@@ -262,7 +266,236 @@ test('端到端：会话丢失 → 切回 now-cookie；一致 → 零切换', ()
   assert(simulate(null, 'A', 'A') === 'skip(no-choice)', 'no local choice must be left to autoApply');
 });
 
+
+// ═══════ switch_cookie 必须返回 Promise（否则 P0 校验读到切换前的旧值） ═══════
+test('★★ switch_cookie 必须 return 内部 Promise', () => {
+  // 实测（4.6.1 用户日志）：align:VERDICT → align:AFTER 仅隔 2ms，
+  // 而真正的 switchTo 网络往返约 1.2s（now-cookie:WRITE by switch-site 晚 1 秒多）。
+  // 根因是 switch_cookie 末尾写成 `Promise.resolve(runSwitch).then(...)` 却没 return，
+  // P0 的 `Promise.resolve(switch_cookie(...))` 实际在等 undefined → 立刻读回旧 cookie
+  // → align:AFTER.ok 恒 false、熔断计数虚增。
+  assert(/return Promise\.resolve\(runSwitch\)\.then\(onSwitchOk, onSwitchFail\);/.test(src),
+    'switch_cookie must return the promise so callers can await the actual switch');
+  assert(!/^\s{4}Promise\.resolve\(runSwitch\)\.then\(onSwitchOk, onSwitchFail\);\s*$/m.test(src),
+    'must NOT leave the bare (non-returned) form');
+});
+
+test('★★ switchTo 的响应必须持久化记录（区分 ack 成功与会话真变）', () => {
+  const hits = (src.match(/xdexCookieLog\('switchTo:RESP'/g) || []).length;
+  assert(hits === 2, 'must log on both success and http-fail paths, got ' + hits);
+  const i = src.indexOf("xdexCookieLog('switchTo:RESP'");
+  const seg = src.slice(i, i + 700);
+  assert(/ackOk:/.test(seg), 'must record whether the server acknowledged');
+  assert(/changed:/.test(seg), 'must record whether the session cookie actually changed');
+  assert(/sessionBefore:/.test(seg) && /sessionAfter:/.test(seg), 'must record both fingerprints');
+  assert(/msg:/.test(seg), 'must record the server message');
+});
+
+test('★ switchTo:RESP 必须放在 readRawUserhash 之后（才能反映真实变化）', () => {
+  const i = src.indexOf('const switchRequest = () => new Promise');
+  const seg = src.slice(i, i + 3200);
+  const iBefore = seg.indexOf('const _before = readRawUserhashFromCookie()');
+  const iAfter = seg.indexOf('const _after = readRawUserhashFromCookie()');
+  const iLog = seg.indexOf("xdexCookieLog('switchTo:RESP'");
+  assert(iBefore > 0 && iAfter > iBefore && iLog > iAfter,
+    'must read before/after fingerprints around the request, then log');
+});
+
+
+// ═══════ switchTo:RESP 必须自带调研结论字段 ═══════
+test('★★ switchTo:RESP 必须含 verdict（一句话结论）', () => {
+  const i = src.indexOf("xdexCookieLog('switchTo:RESP'");
+  assert(i >= 0, 'switchTo:RESP must exist');
+  const seg = src.slice(i, i + 1800);
+  assert(/verdict:/.test(seg), 'must compute a one-line verdict');
+  assert(/ack-ok-but-session-unchanged/.test(seg), 'must distinguish "ack ok but session unchanged"');
+  assert(/server-rejected/.test(seg), 'must distinguish server rejection');
+  assert(/ok-changed/.test(seg), 'must distinguish a real change');
+});
+
+test('★★ 必须含 docReadable（区分「读不到」与「真的没变」）', () => {
+  const i = src.indexOf("xdexCookieLog('switchTo:RESP'");
+  const seg = src.slice(i, i + 1200);
+  assert(/docReadable:/.test(seg), 'must report whether document.cookie was readable');
+  // 若 document 读不到，结论须是"可能 HttpOnly"，不能武断说"没变"
+  assert(/doc-unreadable\(可能HttpOnly\)/.test(seg), 'must not claim unchanged when doc cookie is unreadable');
+});
+
+test('★★ 必须含 jar 全貌（domain/path/hit/sameAsWant）', () => {
+  const i = src.indexOf("xdexCookieLog('switchTo:RESP'");
+  const seg = src.slice(i, i + 1200);
+  // jar 的读取在日志调用**之前**（先算 _jar 再打日志），所以要看前后两侧
+  const around = src.slice(Math.max(0, i - 800), i + 1200);
+  assert(/jar:/.test(seg), 'must include the full cookie-jar brief');
+  assert(/jarGetAllCookies\(location\.href\)/.test(around), 'must read the real jar');
+  assert(/xdexDbgJarBrief\(/.test(around), 'must reuse the jar brief helper (domain/path/hit/sameAsWant)');
+});
+
+test('★ 必须标注 setCookie 在 fetch 侧不可见', () => {
+  const i = src.indexOf("xdexCookieLog('switchTo:RESP'");
+  const seg = src.slice(i, i + 1200);
+  assert(/setCookie:\s*'unknown\(fetch-forbidden\)'/.test(seg),
+    'must mark Set-Cookie as unobservable from fetch (forbidden header)');
+});
+
+test('★ 必须判定响应体是否为 success 页', () => {
+  const i = src.indexOf("xdexCookieLog('switchTo:RESP'");
+  const seg = src.slice(i, i + 1200);
+  assert(/successPage:/.test(seg), 'must record whether the response was a success page');
+});
+
+test('★ .done / .fail 必须改为 async（因为要 await jar）', () => {
+  assert(/\.done\(async \(text\) => \{/.test(src), '.done must be async');
+  assert(/\.fail\(async \(xhr\) => \{/.test(src), '.fail must be async');
+});
+
+
+// ═══════ switch:STATE 切换前后对比日志 ═══════
+test('★★ switch:STATE 必须含 before / after 两个 phase', () => {
+  assert(/xdexCookieLog\('switch:STATE'/.test(src), 'must log switch:STATE');
+  assert(/_logSwitchState\('before'\)/.test(src), 'must log before phase');
+  const afterHits = (src.match(/_logSwitchState\('after'/g) || []).length;
+  assert(afterHits >= 2, 'must log after on both ok and fail paths, got ' + afterHits);
+});
+
+test('★★ switch:STATE 必须含切换器 / 存储 / 会话 三路对比', () => {
+  const i = src.indexOf('const _logSwitchState =');
+  const seg = src.slice(i - 1400, i + 3200);  // _switcherSnap 在 _logSwitchState 上方
+  assert(/switcher:/.test(seg), 'must record the dropdown switcher display');
+  assert(/#cookie-dropdown/.test(seg), 'must read the real dropdown');
+  assert(/stored:/.test(seg), 'must record the stored now-cookie identity');
+  assert(/session:\s*\{/.test(seg), 'must record the session userhash state');
+  assert(/want:/.test(seg), 'must record the target identity');
+});
+
+test('★ switch:STATE 必须记录 docReadable（区分读不到与没变）', () => {
+  const i = src.indexOf('const _logSwitchState =');
+  const seg = src.slice(i, i + 2000);
+  assert(/docReadable:/.test(seg), 'must distinguish unreadable document.cookie');
+  assert(/docReadable: raw !== null/.test(seg), 'docReadable must be derived from raw !== null');
+});
+
+test('★★ switch:STATE 必须含 jar 全貌（切换前后对比）', () => {
+  const i = src.indexOf('const _logSwitchState =');
+  const seg = src.slice(i, i + 3200);
+  assert(/base\.jar = xdexDbgJarBrief\(await jarGetAllCookies\(location\.href\), raw\)/.test(seg),
+    'must await the real jar brief with the raw session value');
+});
+
+test('★ switch:STATE 必须含 pageCookies（页面饼干名列表）', () => {
+  const i = src.indexOf('const _logSwitchState =');
+  const seg = src.slice(i, i + 2000);
+  assert(/pageCookies:/.test(seg), 'must record page cookie names');
+  assert(/userhashCount/.test(seg), 'must record how many userhash entries document.cookie has');
+});
+
+test('★ switch:STATE 的 before 必须在自定义分支之前记录', () => {
+  const iBefore = src.indexOf("_logSwitchState('before')");
+  const iCustom = src.indexOf('if (isCustomCookie(cookie)) {', src.indexOf('function switch_cookie'));
+  assert(iBefore > 0 && iCustom > iBefore, 'before snapshot must run before the custom branch');
+});
+
+test('★ after 必须在 now-cookie 写入与 UI 更新之后记录', () => {
+  const iOk = src.indexOf('const onSwitchOk = () => {');
+  const seg = src.slice(iOk, iOk + 1600);
+  const iWrite = seg.indexOf('GM_setValue(\'now-cookie\',cookie)');
+  const iUpd = seg.indexOf('updatePreviewCookieId()');
+  const iAfter = seg.indexOf("_logSwitchState('after'");
+  assert(iWrite > 0 && iUpd > iWrite && iAfter > iUpd,
+    'after snapshot must follow now-cookie write and UI refresh');
+});
+
+test('★ 失败路径也必须记录 switch:STATE（否则无法对比）', () => {
+  const iFail = src.indexOf('const onSwitchFail = (err) => {');
+  const seg = src.slice(iFail, iFail + 600);
+  assert(/_logSwitchState\('after', \{ ok: false/.test(seg), 'fail path must log the after state too');
+});
+
+
+// ═══════ switch:STATE 必须能直接对比「切换器 / 存储 / 实际作用 / 目标」 ═══════
+test('★★ 切换器必须同时给 shown（原始 value）与 shownTag（统一 tag）', () => {
+  const i = src.indexOf('const _switcherSnap = function');
+  const seg = src.slice(i, i + 1400);
+  assert(/shown:/.test(seg) && /shownTag:/.test(seg), 'must expose both raw value and unified tag');
+  assert(/xdexDbgCookieTag\(/.test(seg), 'shownTag must use the same tag format as want/stored');
+});
+
+test('★★ switch:STATE 必须给 effective（页面实际会带出去的 userhash）', () => {
+  const i = src.indexOf('const _logSwitchState =');
+  const seg = src.slice(i, src.indexOf("xdexCookieLog('switch:STATE'", i) + 200);
+  assert(/\.effective\s*=/.test(seg), 'must record effective identity');
+  assert(/hit === true/.test(seg), 'must derive effective from jar hit:true entries');
+  assert(/source:.*jar-hit/.test(seg), 'must state whether effective came from jar or document.cookie');
+});
+
+test('★★ switch:STATE 必须给 compare（四路一致性结论）', () => {
+  const i = src.indexOf('const _logSwitchState =');
+  const seg = src.slice(i, src.indexOf("xdexCookieLog('switch:STATE'", i) + 200);
+  assert(/\.compare\s*=/.test(seg), 'must give a compare verdict object');
+  assert(/switcherVsStored:/.test(seg), 'must compare switcher vs stored');
+  assert(/storedVsWant:/.test(seg), 'must compare stored vs want');
+  assert(/switcherVsWant:/.test(seg), 'must compare switcher vs want');
+  assert(/docReadable:/.test(seg), 'must carry docReadable into the compare verdict');
+});
+
+test('★ jar 的 sameAsWant 必须传真实会话值（不是空串）', () => {
+  const i = src.indexOf('const _logSwitchState =');
+  const seg = src.slice(i, src.indexOf("xdexCookieLog('switch:STATE'", i) + 200);
+  assert(/xdexDbgJarBrief\(await jarGetAllCookies\(location\.href\), raw\)/.test(seg),
+    'jar brief must receive the raw session value so sameAsWant is meaningful');
+  assert(!/xdexDbgJarBrief\(await jarGetAllCookies\(location\.href\), ''\)/.test(seg),
+    'must not pass empty string (would make sameAsWant always null)');
+});
+
 console.log('');
 console.log(pass + '/' + (pass + fail) + ' passed');
 if (fail) { console.log('site cookie session align contract FAILED'); process.exit(1); }
 console.log('site cookie session align contract ok');
+
+// ═══════ 登录失效：站点列表为空 ≠ 饼干已删除（实测 4toUqbm 案例） ═══════
+test('★★ 判据必须拆分：站点列表空 与 "站点+自定义都空" 是两件事', () => {
+  assert(/const isSiteCookieListUnavailable = /.test(src), 'must have a site-only predicate');
+  assert(/const isCookieListUnavailable = /.test(src), 'must keep the combined predicate');
+  const i = src.indexOf('const isSiteCookieListUnavailable = ');
+  const seg = src.slice(i, i + 400);
+  // 站点判据不得掺入自定义饼干
+  assert(!/getCustomCookies/.test(seg.split('\n')[0]), 'site predicate must NOT consider custom cookies');
+});
+
+test('★★ 列表读不到时不得清空 now-cookie（否则发送身份与 UI 错位）', () => {
+  const i = src.indexOf('branch=actual-kept-unavailable');
+  assert(i >= 0, 'must keep the identity when the site list is merely unreadable');
+  const seg = src.slice(Math.max(0, i - 700), i + 400);
+  assert(/isSiteCookieListUnavailable\(list\)/.test(seg), 'the keep-branch must be gated by the site-only predicate');
+  assert(/cur = actualCookieBeforeSync/.test(seg), 'must retain the session identity');
+  // 该分支内不得写 now-cookie = null
+  const branchStart = seg.lastIndexOf('} else if (isSiteCookieListUnavailable(list))');
+  const branchSeg = seg.slice(branchStart);
+  assert(!/GM_setValue\('now-cookie', null\)/.test(branchSeg),
+    'must NOT clear now-cookie when the list is unreadable');
+});
+
+test('★ 必须提示用户登录失效', () => {
+  const i = src.indexOf('branch=actual-kept-unavailable');
+  const seg = src.slice(i, i + 1200);
+  assert(/登录已失效/.test(seg), 'must tell the user the login expired');
+  assert(/toast\(/.test(seg), 'must surface it via toast');
+  assert(/key: 'login-expired-cookie'/.test(seg), 'must use a stable key so repeated refreshes do not stack toasts');
+});
+
+test('★★ 下拉框必须显示真实身份（插入占位项，而非回落到自定义饼干）', () => {
+  const i = src.indexOf('data-xdex-placeholder');
+  assert(i >= 0, 'must insert a placeholder option for the real identity');
+  const seg = src.slice(Math.max(0, i - 600), i + 400);
+  assert(/!inValues && want/.test(seg), 'placeholder only when the real identity is missing from options');
+  assert(/当前会话身份·列表不可用/.test(seg), 'placeholder label must explain why');
+  // 选中值必须是真实身份
+  assert(/\$dd\.val\(want\)/.test(src), 'must select the real identity');
+});
+
+test('★ 无身份时才允许回落（isFallback 判据收紧）', () => {
+  const i = src.indexOf("xdexCookieLog('dropdown:FALLBACK'");
+  const seg = src.slice(Math.max(0, i - 500), i);
+  assert(/const isFallback = !want && !!finalVal/.test(seg),
+    'fallback must mean "no identity at all", not "identity missing from list"');
+});
