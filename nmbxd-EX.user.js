@@ -23539,6 +23539,21 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
           };
           saveKaomojiStats(stats);
         }
+        // 新增自定义颜文字 → 视作已使用一次：
+        //   lastUsed 取添加时间，使「最近」排序直接把新项排到首位；
+        //   key 用点击记录同款主 key（sk:custom:<id>），否则后续
+        //   syncKaomojiStatsWithOptions 折叠别名时读不到、排序里表现为未使用。
+        function recordKaomojiAddedUsage(item, at) {
+          if (!item || !item.id) return;
+          const stats = loadKaomojiStats();
+          const key = `sk:custom:${item.id}`;
+          const prev = readKaomojiStatEntry(stats, key);
+          stats[key] = {
+            count: (Number(prev.count) || 0) + 1,
+            lastUsed: Number(at) || Date.now()
+          };
+          saveKaomojiStats(stats);
+        }
         function getSortedKaomojiOptions(select) {
           const mode = getSortMode();
           const all = Array.from(select.options || []);
@@ -23720,11 +23735,12 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
                   background: #e53935;
                   color: #fff;
                 }
+                /* 添加格：半透明中性色而非写死浅色 —— 早期 #fafafa/#f0f0f0 在深色主题下会变成刺眼白块 */
                 .kaomoji-item-add {
-                  color: #888;
+                  color: rgba(127, 127, 127, .95);
                   font-size: 20px;
-                  background: #fafafa;
-                  border: 1px dashed #bbb;
+                  background: rgba(127, 127, 127, .10);
+                  border: 1px dashed rgba(127, 127, 127, .45);
                 }
                 /* 编辑模式三按钮：统一尺寸/圆角/hover 底，状态差异只用颜色与禁用态表达。
                    ⚠ 必须排除 .xdex-boxed-btn：本样式块在 .xdex-boxed-btn 规则**之后**注入
@@ -23797,8 +23813,8 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
                 .kaomoji-undo-btn[data-disabled="1"]:hover,
                 .kaomoji-reset-btn[data-disabled="1"]:hover { background: transparent; color: inherit; }
                 .kaomoji-item-add:hover {
-                  background: #f0f0f0;
-                  color: #555;
+                  background: rgba(127, 127, 127, .20);
+                  color: rgba(127, 127, 127, 1);
                 }
                 /* ---- 回收站面板：格子完全复用 .kaomoji-item，仅标题行不同 ---- */
                 .kaomoji-trash-title { color: #888; font-size: 12px; min-height: 22px; }
@@ -24474,16 +24490,20 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
                     return;
                   }
                   const multi = /\n/.test(value);
-                  data.items.push({
-                    id: 'kc-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6),
+                  const now = Date.now();
+                  const added = {
+                    id: 'kc-' + now.toString(36) + '-' + Math.random().toString(36).slice(2, 6),
                     kind: multi ? 'rich' : 'plain',
                     label,
                     value,
                     wrapLF: multi,   // 含换行即富文本：插入时两侧自动加空行
-                    createdAt: Date.now(),
-                    updatedAt: Date.now()
-                  });
+                    createdAt: now,
+                    updatedAt: now
+                  };
+                  data.items.push(added);
                   saveCustomKaomoji(data);
+                  // 新增即算使用一次：lastUsed=添加时间 → 「最近」排序置顶
+                  try { recordKaomojiAddedUsage(added, now); } catch (e) {}
                   toast('已添加自定义颜文字', 900, { queue: false, key: 'kaomoji-manage' });
                   overlay.remove();
                   renderPanelItems();
@@ -24519,8 +24539,8 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
               panel.appendChild(sortbar);
               const options = getSortedKaomojiOptions(select);
               const hiddenKeys = loadHiddenKaomojiKeys();
-              // 编辑模式：第一格固定为「＋」添加按钮（最醒目位置）
-              if (kaomojiEditMode) {
+              // 「＋」添加格：编辑模式放第一格（最醒目），普通模式放列表末尾（随手可加，不必先进入编辑模式）
+              function createKaomojiAddCell() {
                 const add = document.createElement('div');
                 add.className = 'kaomoji-item kaomoji-item-add';
                 add.textContent = '＋';
@@ -24531,7 +24551,10 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
                   e.stopPropagation();
                   openKaomojiAddDialog();
                 });
-                panel.appendChild(add);
+                return add;
+              }
+              if (kaomojiEditMode) {
+                panel.appendChild(createKaomojiAddCell());
               }
               options.forEach(opt => {
                 // 编辑模式隐藏的项从面板剔除（不删数据，重置后恢复）
@@ -24593,6 +24616,8 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
                 });
                 panel.appendChild(item);
               });
+              // 普通模式：列表末尾保留一个「＋」，点击直接进添加弹窗
+              if (!kaomojiEditMode) panel.appendChild(createKaomojiAddCell());
             }
             renderPanelItems();
             // ---- 富文本颜文字悬浮预览 ----
@@ -25099,6 +25124,7 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
               "血压↑":"　他妈的／＞__フ\n　　　　| ＝ ^ω^)＝　血压↗↗\n　 　　／`　　 丨",
               "血压0↓":"　算逑喽／＞__フ\n　　　　| ＝ ˇωˇ)＝　血压0↓\n　 　　／`　　 丨",
               "挺好颜":"╯ 　乀\nヘ　 へ\n　′\n　﹀",
+              "超大肥":"　　　　　　　　_,,,,..,,_\n　　　　 ,. -''\"´　 　 ｀ﾞ' '-､\n　 　 ,.\"　　　　　　　　　 ｀ヽ.\n　　/　　　　　　　　　　　 　 ｀、\n　 ,'　　　　　　　 　 　 　 　　　 i.\n　 !　　　　　　｀･ω･　 　　　 　l\n　 ',　　　　　　　　　　　　　　 ,'\n　 丶　　　　　　　　　　　　　/\n　　ヽ　　　　　　　　　　　 ,.'\n　　　 ｀'-､_　　　　　　_,.-'´\n　　　　　　｀ﾞ''ｰ-‐'''\"´",
               "全角空格": "　",
               "零宽空格": "​",
           };
@@ -25111,7 +25137,7 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
               "冰封王座","冰封王座2","冰封王座3",
               "喵喵酱","狗比酱","狼酱","起舞","N98",
               "望po石","望po石2","撞墙","冰箱先生","冰箱先生3D","血压↑","血压0↓","挺好颜",
-              "全角空格","零宽空格",
+              "超大肥","全角空格","零宽空格",
               // 页面中“防剧透/骰子/高级骰子”不动其原位
           ];
           const NEED_LF = new Set([
@@ -25122,6 +25148,7 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
               "冰封王座","冰封王座2","冰封王座3",
               "喵喵酱","狗比酱","狼酱","起舞","N98",
               "望po石","望po石2","撞墙","冰箱先生","冰箱先生3D","血压↑","血压0↓","挺好颜",
+              "超大肥",
           ]);
           // 一次性补齐（选择器就绪且已有至少一个选项时调用）
           function patchSelect(sel) {
