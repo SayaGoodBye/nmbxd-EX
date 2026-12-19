@@ -25085,6 +25085,7 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
           ];
           const EXTRA_RICH = {
               "҉( ﾟ∀。)": "　　҉\n( ﾟ∀。)",
+              "˗ˋˏ ✺ ˎˊ˗":"˗ˋˏ ✺ ˎˊ˗\n(ﾉ)`ω´(ヾ)",
               "⬭꒰ঌ( ˇωˇ)໒꒱":"　　⬭\n꒰ঌ(　ˇωˇ)໒꒱",
               "齐齐蛤尔": "(`ヮ´ )σ`∀´) ﾟ∀ﾟ)σ",
               "呼伦悲尔": "( ﾉд`ﾟ);´д`) ´_ゝ`)",
@@ -25129,7 +25130,7 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
               "零宽空格": "​",
           };
           const ORDERED_RICH = [
-              "҉( ﾟ∀。)","⬭꒰ঌ( ˇωˇ)໒꒱","齐齐蛤尔","呼伦悲尔","愕尔多厮","智利","阴山山脉",
+              "҉( ﾟ∀。)","˗ˋˏ ✺ ˎˊ˗","⬭꒰ঌ( ˇωˇ)໒꒱","齐齐蛤尔","呼伦悲尔","愕尔多厮","智利","阴山山脉",
               "mini阴阳酱","F5欧拉","UK酱","白羊","兔兔",
               "neko","neko2","neko3","催更喵gkd",
               "给你","举高高","举高高2","举糕糕","Happy肥肥Day",
@@ -25141,7 +25142,7 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
               // 页面中“防剧透/骰子/高级骰子”不动其原位
           ];
           const NEED_LF = new Set([
-              "҉( ﾟ∀。)","⬭꒰ঌ( ˇωˇ)໒꒱","F5欧拉","UK酱","白羊","兔兔",
+              "҉( ﾟ∀。)","˗ˋˏ ✺ ˎˊ˗","⬭꒰ঌ( ˇωˇ)໒꒱","F5欧拉","UK酱","白羊","兔兔",
               "neko","neko2","neko3","催更喵gkd",
               "给你","举高高","举高高2","举糕糕","Happy肥肥Day",
               "大嘘","巴拉巴拉","碣石",
