@@ -37,13 +37,38 @@ test('归一化：+ 改写为 %20', () => {
   assert(h.normalize('a+b+c') === 'a%20b%20c', 'every plus must be replaced');
 });
 
-test('归一化：无 + 时原样返回', () => {
+test('归一化：无 + 时原样返回（非保留字符编码除外）', () => {
   const h = makeHelpers();
-  const v = '%9D%F1%20%7E%19%';
-  assert(h.normalize(v) === v, 'value without plus must stay untouched');
+  const v = '%9D%F1%20%19%95';
+  assert(h.normalize(v) === v, 'value without plus/unreserved must stay untouched');
   assert(h.normalize('') === '', 'empty string stays empty');
   assert(h.normalize(null) === '', 'null becomes empty string');
   assert(h.normalize(undefined) === '', 'undefined becomes empty string');
+});
+
+test('归一化：%7E 等 RFC 3986 非保留字符还原为字面', () => {
+  const h = makeHelpers();
+  assert(h.normalize('%7E') === '~', '%7E must become ~');
+  assert(h.normalize('%7e') === '~', 'lowercase %7e must become ~');
+  assert(h.normalize('%41') === 'A', '%41 must become A');
+  assert(h.normalize('%2E') === '.', '%2E must become .');
+  assert(h.normalize('%2D') === '-', '%2D must become -');
+  assert(h.normalize('%5F') === '_', '%5F must become _');
+  assert(h.normalize('%9D%F1%20%7E%19') === '%9D%F1%20~%19', 'only unreserved decoded');
+});
+
+test('归一化：保留字符/空格/百分号本身不得还原', () => {
+  const h = makeHelpers();
+  assert(h.normalize('%2B') === '%2B', '%2B (plus) must stay encoded');
+  assert(h.normalize('%20') === '%20', '%20 (space) must stay encoded');
+  assert(h.normalize('%25') === '%25', '%25 (%) must stay encoded');
+  assert(h.normalize('%2F') === '%2F', '%2F (slash) must stay encoded');
+});
+
+test('归一化：%XX 十六进制统一大写', () => {
+  const h = makeHelpers();
+  assert(h.normalize('%cf%03') === '%CF%03', 'lowercase hex must be uppercased');
+  assert(h.normalize('%9d%f1') === '%9D%F1', 'all hex uppercase');
 });
 
 // ─────────── ② 语义相等 ───────────

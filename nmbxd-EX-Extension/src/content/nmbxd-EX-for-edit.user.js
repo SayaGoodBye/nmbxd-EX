@@ -8059,20 +8059,30 @@ const XDEX_COOKIE_LOG_PREFIX = '[xdex-cookie]';   // 供测试断言前缀存在
 //   ④ 控制台命令 window.__xdexCookieLog() 导出；__xdexCookieLogClear() 清空。
 const XDEX_COOKIE_LOG_KEY = 'xdex-cookie-log-ring';
 const XDEX_COOKIE_LOG_MAX = 1000;
-// 持久化开关：默认开启（排查期）。关闭后不再写盘、且立即清空已存日志，
-// 状态本身也存 GM 存储 —— 否则刷新页面又会重新开始记录。
-// 用 __xdexCookieLogDisable() / __xdexCookieLogEnable() 控制。
+// 持久化开关：默认**关闭**（排查期结束）。关闭后不再写盘，并会清空已存日志。
+// 状态存 GM 存储；需要再次排查时用 __xdexCookieLogEnable() 打开。
 const XDEX_COOKIE_LOG_ENABLED_KEY = 'xdex-cjznkx-log-on';
 let __xdexCookieLogRing = null;
 let __xdexCookieLogEnabledCache = null;
 function __xdexCookieLogEnabled() {
   if (__xdexCookieLogEnabledCache !== null) return __xdexCookieLogEnabledCache;
   try {
-    const v = GM_getValue(XDEX_COOKIE_LOG_ENABLED_KEY, true);
-    __xdexCookieLogEnabledCache = v !== false;
-  } catch (e) { __xdexCookieLogEnabledCache = true; }
+    const v = GM_getValue(XDEX_COOKIE_LOG_ENABLED_KEY, false);
+    __xdexCookieLogEnabledCache = v === true;
+  } catch (e) { __xdexCookieLogEnabledCache = false; }
   return __xdexCookieLogEnabledCache;
 }
+// 启动时自动清理一次：把旧版本留下的持久日志清掉（只清一次，由标记键控制，
+// 避免每次刷新都写 GM 存储）。
+const XDEX_COOKIE_LOG_PURGED_KEY = 'xdex-cookie-log-purged';
+try {
+  if (GM_getValue(XDEX_COOKIE_LOG_ENABLED_KEY, false) !== true) {
+    if (GM_getValue(XDEX_COOKIE_LOG_PURGED_KEY, false) !== true) {
+      try { GM_setValue(XDEX_COOKIE_LOG_KEY, []); } catch (e) {}
+      try { GM_setValue(XDEX_COOKIE_LOG_PURGED_KEY, true); } catch (e) {}
+    }
+  }
+} catch (e) {}
 function __xdexGetLogRing() {
   if (__xdexCookieLogRing) return __xdexCookieLogRing;
   try {
@@ -8288,7 +8298,21 @@ function xdexCookieLog(tag, data) {
 // 以服务器会话的表示（"%20"）为准。只作用于「站点导出值」，自定义饼干的值原样使用。
 function xdexNormalizeSiteUserhashValue(value) {
   const s = String(value == null ? '' : value);
-  return s.indexOf('+') === -1 ? s : s.replace(/\+/g, '%20');
+  if (s.indexOf('+') === -1 && s.indexOf('%') === -1) return s;
+  // ① 服务器会话把空格写成 "%20"，导出页写成 "+"；
+  // ② RFC 3986 非保留字符（字母/数字/- . _ ~）的百分号编码，服务器会还原成字面
+  //    （如 "%7E" → "~"）；其余 %XX 统一大写十六进制，避免大小写差异。
+  return s
+    .replace(/\+/g, '%20')
+    .replace(/%([0-9A-Fa-f]{2})/g, function (m, h) {
+      const c = parseInt(h, 16);
+      const unreserved =
+        (c >= 0x30 && c <= 0x39) || // 0-9
+        (c >= 0x41 && c <= 0x5A) || // A-Z
+        (c >= 0x61 && c <= 0x7A) || // a-z
+        c === 0x2D || c === 0x2E || c === 0x5F || c === 0x7E; // - . _ ~
+      return unreserved ? String.fromCharCode(c) : '%' + h.toUpperCase();
+    });
 }
 // 「语义相等」判据：字符串完全一致，或归一化后一致（+ 与 %20）。
 // 用于对齐判定与 switchTo 回验，避免表示差异导致无限重切。

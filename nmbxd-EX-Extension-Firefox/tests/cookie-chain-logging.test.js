@@ -415,8 +415,17 @@ test('★ 关闭状态必须跨页面保持（读取开关，而非仅内存标�
   const i = src.indexOf('function __xdexCookieLogEnabled(');
   assert(i >= 0, 'enabled() helper must exist');
   const body = src.slice(i, i + 400);
-  assert(/GM_getValue\(XDEX_COOKIE_LOG_ENABLED_KEY, true\)/.test(body),
-    'must read the persisted switch (otherwise a refresh re-enables logging)');
+  assert(/GM_getValue\(XDEX_COOKIE_LOG_ENABLED_KEY, false\)/.test(body),
+    'must read the persisted switch with default OFF');
+  assert(/__xdexCookieLogEnabledCache = v === true/.test(body),
+    'only explicit true enables logging');
+});
+
+test('★ 启动时必须自动清理一次旧日志（默认关闭时）', () => {
+  assert(/XDEX_COOKIE_LOG_PURGED_KEY/.test(src), 'must have a one-time purge marker key');
+  const i = src.indexOf('XDEX_COOKIE_LOG_PURGED_KEY');
+  const body = src.slice(i, i + 600);
+  assert(/GM_setValue\(XDEX_COOKIE_LOG_KEY, \[\]\)/.test(body), 'must clear stored logs on first start');
 });
 
 test('★ 关闭后 persist 必须直接返回（不再写盘）', () => {
