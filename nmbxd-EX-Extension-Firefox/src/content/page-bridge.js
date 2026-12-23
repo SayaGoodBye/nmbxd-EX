@@ -25,7 +25,7 @@ __xdexClearPostHistoryDebug: '__xdexClearPostHistoryDebug',
     __xdexCookieLogCount: '__xdexCookieLogCount',
     __xdexCookieLogDisable: '__xdexCookieLogDisable',
     __xdexCookieLogEnable: '__xdexCookieLogEnable',
-    __xdexCookieLogStatus: '__xdexCookieLogStatus'
+    __xdexCookieLogStatus: '__xdexCookieLogStatus',
   };
   let updateDebugRequestId = 0;
   let nativeInitContent = typeof window.initContent === 'function' ? window.initContent : null;

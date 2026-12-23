@@ -315,7 +315,7 @@ test('★★ switchTo:RESP 必须含 verdict（一句话结论）', () => {
 
 test('★★ 必须含 docReadable（区分「读不到」与「真的没变」）', () => {
   const i = src.indexOf("xdexCookieLog('switchTo:RESP'");
-  const seg = src.slice(i, i + 1200);
+  const seg = src.slice(i, i + 1600);
   assert(/docReadable:/.test(seg), 'must report whether document.cookie was readable');
   // 若 document 读不到，结论须是"可能 HttpOnly"，不能武断说"没变"
   assert(/doc-unreadable\(可能HttpOnly\)/.test(seg), 'must not claim unchanged when doc cookie is unreadable');
@@ -323,7 +323,7 @@ test('★★ 必须含 docReadable（区分「读不到」与「真的没变」�
 
 test('★★ 必须含 jar 全貌（domain/path/hit/sameAsWant）', () => {
   const i = src.indexOf("xdexCookieLog('switchTo:RESP'");
-  const seg = src.slice(i, i + 1200);
+  const seg = src.slice(i, i + 1600);
   // jar 的读取在日志调用**之前**（先算 _jar 再打日志），所以要看前后两侧
   const around = src.slice(Math.max(0, i - 800), i + 1200);
   assert(/jar:/.test(seg), 'must include the full cookie-jar brief');
@@ -333,14 +333,14 @@ test('★★ 必须含 jar 全貌（domain/path/hit/sameAsWant）', () => {
 
 test('★ 必须标注 setCookie 在 fetch 侧不可见', () => {
   const i = src.indexOf("xdexCookieLog('switchTo:RESP'");
-  const seg = src.slice(i, i + 1200);
+  const seg = src.slice(i, i + 1600);
   assert(/setCookie:\s*'unknown\(fetch-forbidden\)'/.test(seg),
     'must mark Set-Cookie as unobservable from fetch (forbidden header)');
 });
 
 test('★ 必须判定响应体是否为 success 页', () => {
   const i = src.indexOf("xdexCookieLog('switchTo:RESP'");
-  const seg = src.slice(i, i + 1200);
+  const seg = src.slice(i, i + 1600);
   assert(/successPage:/.test(seg), 'must record whether the response was a success page');
 });
 
@@ -477,7 +477,7 @@ test('★★ 列表读不到时不得清空 now-cookie（否则发送身份与 U
 
 test('★ 必须提示用户登录失效', () => {
   const i = src.indexOf('branch=actual-kept-unavailable');
-  const seg = src.slice(i, i + 1200);
+  const seg = src.slice(i, i + 1600);
   assert(/登录已失效/.test(seg), 'must tell the user the login expired');
   assert(/toast\(/.test(seg), 'must surface it via toast');
   assert(/key: 'login-expired-cookie'/.test(seg), 'must use a stable key so repeated refreshes do not stack toasts');

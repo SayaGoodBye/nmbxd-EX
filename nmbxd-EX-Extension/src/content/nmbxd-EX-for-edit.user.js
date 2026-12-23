@@ -8281,6 +8281,61 @@ function xdexCookieLog(tag, data) {
 // head16：用于对照不同环节（导出页解析值 / 页面会话 / switchTo 前后 / jar）的原值前 16 位，
 //   足以识别 `+` 与 `%2B` 之类的转义差异，同时不导出完整 userhash 明文。
 //   长度 ≤ 20 的值只给 head8，避免短值被 head16 整体泄露。
+// 站点导出页（二维码文本 JSON）里的 userhash 会把「空格字节」写成 "+"（表单编码），
+// 而服务器实际下发到会话 cookie 的是 "%20"：两者语义相同、字符串不同（长度差 2）。
+// 若不归一化：① P0 对齐每页都判 sessionVsWant=false → 反复 switchTo；
+//             ② 若按导出页原样发送，服务端会判为「未应用饼干」。
+// 以服务器会话的表示（"%20"）为准。只作用于「站点导出值」，自定义饼干的值原样使用。
+function xdexNormalizeSiteUserhashValue(value) {
+  const s = String(value == null ? '' : value);
+  return s.indexOf('+') === -1 ? s : s.replace(/\+/g, '%20');
+}
+// 「语义相等」判据：字符串完全一致，或归一化后一致（+ 与 %20）。
+// 用于对齐判定与 switchTo 回验，避免表示差异导致无限重切。
+function xdexUserhashEquivalent(a, b) {
+  const an = a === null || a === undefined;
+  const bn = b === null || b === undefined;
+  if (an || bn) return an && bn;
+  const x = String(a), y = String(b);
+  return x === y || xdexNormalizeSiteUserhashValue(x) === xdexNormalizeSiteUserhashValue(y);
+}
+// 比较探针：区分「原值相等」「归一化后才相等」以及 "+" 出现次数，供 uh:COMPAT 记录。
+function xdexUserhashCompatProbe(raw, want) {
+  const a = raw === null || raw === undefined ? null : String(raw);
+  const b = want === null || want === undefined ? null : String(want);
+  const plusA = a ? (a.match(/\+/g) || []).length : 0;
+  const plusB = b ? (b.match(/\+/g) || []).length : 0;
+  const strict = a === b;
+  const equal = strict || xdexUserhashEquivalent(a, b);
+  return {
+    strict: strict,
+    equal: equal,
+    rescued: !strict && equal,
+    plusA: plusA,
+    plusB: plusB,
+    lenA: a ? a.length : 0,
+    lenB: b ? b.length : 0
+  };
+}
+// 仅在「归一化起了作用」或值里含 "+" 时记录一条 uh:COMPAT，其余情况静默。
+function xdexLogUserhashCompat(where, raw, want, extra) {
+  const p = xdexUserhashCompatProbe(raw, want);
+  if (!p.rescued && !p.plusA && !p.plusB) return;
+  try {
+    xdexCookieLog('uh:COMPAT', Object.assign({
+      where: where,
+      strict: p.strict,
+      equal: p.equal,
+      rescued: p.rescued,
+      plusA: p.plusA,
+      plusB: p.plusB,
+      lenA: p.lenA,
+      lenB: p.lenB,
+      raw: xdexCookieFp(raw),
+      want: xdexCookieFp(want)
+    }, extra || {}));
+  } catch (e) {}
+}
 function xdexCookieFp(value) {
   try {
     if (value === null || value === undefined) return null;
@@ -8497,7 +8552,8 @@ function ensureSiteCookieSessionOnLoad() {
         xdexCookieLog('align:skip', { why: 'export-empty', id: id, sessionUh: rawFp });
         return null;
       }
-      const equal = String(raw) === String(want);
+      const equal = xdexUserhashEquivalent(raw, want);
+      xdexLogUserhashCompat('align:VERDICT', raw, want, { id: id });
       xdexCookieLog('align:VERDICT', {
         id: id,
         equal: equal,
@@ -8513,7 +8569,8 @@ function ensureSiteCookieSessionOnLoad() {
       return Promise.resolve(switch_cookie(sel, { silent: true, caller: 'P0-align' })).then(() => {
         const after = readRawUserhashFromCookie();
         const afterFp = xdexCookieFp(after);
-        const ok = after !== null && String(after) === String(want);
+        const ok = after !== null && xdexUserhashEquivalent(after, want);
+        xdexLogUserhashCompat('align:AFTER', after, want, { id: id, ok: ok });
         xdexCookieLog('align:AFTER', {
           id: id,
           ok: ok,
@@ -8804,15 +8861,20 @@ async function fetchSiteCookieUserhashValue(cookie) {
         pageHead: raw ? null : String(text || '').replace(/\s+/g, ' ').slice(0, 160)
       });
       if (raw) {
-        const candidate = extractUserhashValue(raw);
+        const rawCandidate = extractUserhashValue(raw);
+        // 表示兼容：导出页的 "+" → 服务器会话的 "%20"（详见 xdexNormalizeSiteUserhashValue）
+        const candidate = xdexNormalizeSiteUserhashValue(rawCandidate);
         const safe = isSafeUserhashForSend(candidate);
         if (safe) value = candidate;
         xdexCookieLog('export:PARSE', {
           id: id,
           uh: xdexCookieFp(candidate),
+          rawUh: xdexCookieFp(rawCandidate),
+          plusFixed: (String(rawCandidate).match(/\+/g) || []).length,
           safeForSend: safe,
           accepted: !!value
         });
+        xdexLogUserhashCompat('export:PARSE', rawCandidate, candidate, { id: id });
       }
     } else {
       xdexCookieLog('export:FETCH', { id: id, status: res.status, len: -1, hasImg: false, httpFail: true });
@@ -10056,23 +10118,24 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
               successPage: _hasP,
               sessionBefore: xdexCookieFp(_before),
               sessionAfter: xdexCookieFp(_after),
-              changed: String(_before) !== String(_after),
+              changed: !xdexUserhashEquivalent(_before, _after),
               sessionUhCount: countUserhashCookies(),
               docReadable: _before !== null,
               wantKnown: !!_wantRaw,
               wantFp: xdexCookieFp(_wantRaw || null),
-              afterMatchesWant: _wantRaw ? (String(_after) === String(_wantRaw)) : null,
+              afterMatchesWant: _wantRaw ? xdexUserhashEquivalent(_after, _wantRaw) : null,
               jar: _jar,
               setCookie: 'unknown(fetch-forbidden)',
               verdict: (function () {
                 if (res.ok === false) return 'server-rejected:' + String(res.message || '');
-                if (String(_after) === String(_before)) {
-                  if (_wantRaw && String(_after) === String(_wantRaw)) return 'ok-already-want';
+                if (xdexUserhashEquivalent(_after, _before)) {
+                  if (_wantRaw && xdexUserhashEquivalent(_after, _wantRaw)) return 'ok-already-want';
                   return _before === null ? 'ack-ok-but-doc-unreadable(可能HttpOnly)' : 'ack-ok-but-session-unchanged';
                 }
                 return 'ok-changed';
               })()
             });
+            if (_wantRaw) xdexLogUserhashCompat('switchTo:RESP', _after, _wantRaw, { id: cookie.id });
           } catch (e) {}
           if (res.ok === false) {
             xdexDbg('switchTo:RESP-ERROR', { id: cookie.id, msg: res.message });
