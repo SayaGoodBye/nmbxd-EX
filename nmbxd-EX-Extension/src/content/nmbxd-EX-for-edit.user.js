@@ -13665,7 +13665,16 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
             // 输入中：不接管局部刷新（避免打断输入），但热载语义必须保留
             if (isEditable) { reloadForQwqnt(); return; }
             // 仅串内末页接管；浮窗打开也算（按钮此时被隐藏，故必须独立判定末页）
-            if (!isSeamlessThreadLastPage()) { reloadForQwqnt(); return; }
+            // 地址栏页必须等于末页才接管：向上加载后地址栏停在更小的页，
+            // 此时应整页重载该页，否则会刷新末页而地址栏不变。
+            const urlPageForF5 = (() => {
+              try { return (typeof PageType !== 'undefined' && PageType.getPageNum) ? PageType.getPageNum() : null; }
+              catch (err) { return null; }
+            })();
+            const domLastForF5 = (typeof getDomLastPageNum === 'function') ? getDomLastPageNum() : null;
+            // 仅在能确认“地址栏页落后于末页”时放弃接管；无法判定时维持原有末页接管
+            const urlBehindLastPage = !!(urlPageForF5 && domLastForF5 && Number(urlPageForF5) < Number(domLastForF5));
+            if (!isSeamlessThreadLastPage() || urlBehindLastPage) { reloadForQwqnt(); return; }
             const btn = document.getElementById('seamless-refresh-btn');
             if (!btn) { reloadForQwqnt(); return; }
             const style = window.getComputedStyle(btn);
@@ -13875,6 +13884,8 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
           }
           loadedPages.add(nextPageNum);
           lastLoadedPage = nextPageNum;
+          // 向上功能启用时页首栏保持隐藏，关闭时镜像为内容流最上方那页
+          if (cfg.enableUpwardSeamlessPaging) hideUpwardTitlePagination(); else syncMirroredTitleBar();
           try { history.pushState(null, '', nextUrl); } catch (e) {}
           recordThreadHistoryProgress({ url: nextUrl, page: nextPageNum, reason: 'seamless-page', touchVisitedAt: true });
           refreshEnhanceIslandAutoTitle();
@@ -13922,6 +13933,34 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
           });
         } catch (e) {}
       }
+      // 页首页码栏镜像：把内容流最上方那条页码栏搬到页首页码栏，保证页号与地址栏一致
+      function syncMirroredTitleBar() {
+        try {
+          const titleBar = document.querySelector('ul.uk-pagination[data-xdex-title-clone="1"]');
+          if (!titleBar) return;
+          const bars = Array.prototype.slice.call(document.querySelectorAll('ul.uk-pagination[data-xdex-upward]'));
+          if (!bars.length) return;
+          let topBar = bars[0];
+          for (let i = 1; i < bars.length; i++) {
+            if (topBar.compareDocumentPosition(bars[i]) & Node.DOCUMENT_POSITION_FOLLOWING) topBar = bars[i];
+          }
+          titleBar.innerHTML = topBar.innerHTML;
+          titleBar.setAttribute('data-xdex-upward-mirror', '1');
+          const lastPageAttr = topBar.getAttribute('data-last-page');
+          if (lastPageAttr) titleBar.setAttribute('data-last-page', lastPageAttr);
+          if (topBar.parentNode) topBar.parentNode.removeChild(topBar);
+          titleBar.style.display = '';
+        } catch (e) {}
+      }
+      function ensureUpwardClearStyle() {
+        if (document.getElementById('xdex-upward-clear-style')) return;
+        const st = document.createElement('style');
+        st.id = 'xdex-upward-clear-style';
+        // 串首图像为浮动元素时可能溢出串首容器，插入的按钮/页码栏/回复需清除浮动，
+        // 否则会与图像并排或被图像覆盖
+        st.textContent = '#hld_upward_page_btn,#' + TOP_SENTINEL_ID + ',.h-threads-list [data-xdex-upward]{clear:both}';
+        (document.head || document.documentElement).appendChild(st);
+      }
       function ensureTopSentinelNode() {
         if (!topSentinel) {
           topSentinel = document.createElement('div');
@@ -13939,6 +13978,7 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
         return upwardTopAnchor;
       }
       function ensureTopSentinelPlaced() {
+        ensureUpwardClearStyle();
         ensureTopSentinelNode();
         const anchor = getUpwardTopAnchor();
         if (!anchor) return;
@@ -13980,6 +14020,7 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
         updateUpwardButton();
       }
       async function loadPrev(options) {
+        ensureUpwardClearStyle();
         const opts = options || {};
         if (!isThreadPage) return;
         if (!cfg.enableUpwardSeamlessPaging) return;
@@ -14065,8 +14106,10 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
           const trackEl = trackIdEl || anchor;
           const fallbackOffset = trackEl.getBoundingClientRect().top;
           // 插入顺序：页码栏(上一页) → 回复区(上一页) → 页码栏(原生页) → 原生回复区
-          if (nativeBar) anchor.parentNode.insertBefore(nativeBar, anchor);
+          if (nativeBar) { nativeBar.setAttribute('data-xdex-upward', '1'); anchor.parentNode.insertBefore(nativeBar, anchor); }
+          repliesClone.setAttribute('data-xdex-upward', '1');
           anchor.parentNode.insertBefore(repliesClone, nativeBar || anchor);
+          pagClone.setAttribute('data-xdex-upward', '1');
           (nativeBar || anchor).parentNode.insertBefore(pagClone, repliesClone);
           upwardTopAnchor = pagClone;
           reinitForNewContent(repliesClone);
@@ -14091,6 +14134,25 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
             try { window.scrollTo(0, target); } catch (e) {}
           };
           applyAnchor();
+          // 图片与增强带来的后续高度变化：短暂复查；用户一旦自行滚动即停止复查
+          let prevUserScrolled = false;
+          const stopPrevAnchor = () => { prevUserScrolled = true; };
+          const prevStopEvents = ['wheel', 'touchstart', 'keydown'];
+          prevStopEvents.forEach(t => { try { window.addEventListener(t, stopPrevAnchor, { passive: true }); } catch (e) {} });
+          const recheckPrevAnchor = () => { if (prevUserScrolled) return; applyAnchor(); };
+          let prevAnchorObserver = null;
+          try {
+            if (typeof ResizeObserver === 'function') {
+              prevAnchorObserver = new ResizeObserver(() => recheckPrevAnchor());
+              prevAnchorObserver.observe(repliesClone);
+            }
+          } catch (e) { prevAnchorObserver = null; }
+          [80, 300, 900].forEach(ms => setTimeout(recheckPrevAnchor, ms));
+          setTimeout(() => {
+            recheckPrevAnchor();
+            if (prevAnchorObserver) { try { prevAnchorObserver.disconnect(); } catch (e) {} }
+            prevStopEvents.forEach(t => { try { window.removeEventListener(t, stopPrevAnchor); } catch (e) {} });
+          }, 1800);
           if (opts.byUser) toast('已加载第 ' + prevPageNum + ' 页', 900);
           else showRefreshStatus('已加载第 ' + prevPageNum + ' 页', 900);
         } catch (e) {
@@ -14369,8 +14431,13 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
               if (btn && btn.parentNode) btn.parentNode.removeChild(btn);
               if (topSentinel && topSentinel.parentNode) topSentinel.parentNode.removeChild(topSentinel);
               topSentinel = null;
-              // 已插入过原生页页码栏时保持隐藏，避免与克隆栏重复；未插入过则恢复
-              if (!upwardNativeBarPlaced) showUpwardTitlePagination();
+              // 关闭：内容保留，页首页码栏镜像为当前最上页
+              if (document.querySelector('ul.uk-pagination[data-xdex-upward]')) {
+                syncMirroredTitleBar();
+              } else {
+                showUpwardTitlePagination();
+              }
+              try { refreshEnhanceIslandAutoTitle(); } catch (e) {}
             }
           } catch (e) {}
         },
@@ -26523,8 +26590,20 @@ function 注册自动保存编辑() {
       }
     }
     // 相对时间格式化（与原逻辑等价，目标 span.h-threads-info-createdat）
+    // 时间字符串解析：站点文本形如 2026-12-12(六)14:44:32，部分插入节点没有 title 属性，
+    // 直接 new Date 会得到 NaN，这里去掉括号段后重试，保证无 title 的节点也能格式化。
+    function parseXdexDateTime(str) {
+      if (!str) return null;
+      let date = new Date(str);
+      if (!Number.isNaN(date.getTime())) return date;
+      const stripped = String(str).replace(/\([^)）]*\)/g, ' ').replace(/\s+/g, ' ').trim();
+      if (!stripped || stripped === str) return null;
+      date = new Date(stripped);
+      return Number.isNaN(date.getTime()) ? null : date;
+    }
     function getFriendlyTime(machineReadableTime) {
-      const date = new Date(machineReadableTime);
+      const date = parseXdexDateTime(machineReadableTime);
+      if (!date) return machineReadableTime;
       const now = new Date();
       if (now < date) return machineReadableTime;
       let friendlyDate = machineReadableTime.slice(0, 10);
@@ -26565,8 +26644,8 @@ function 注册自动保存编辑() {
         const target = $(this);
         const timeStr = target.attr('data-xdex-original-time') || target.attr('title') || target.text().trim();
         if (!timeStr) return;
-        const date = new Date(timeStr);
-        if (Number.isNaN(date.getTime())) return;
+        const date = parseXdexDateTime(timeStr);
+        if (!date) return;
         // 写前先比较：相对时间实际一分钟才变一次，无条件写 attr/text 会让每 5s 的全量遍历把整页版面弄脏，
         // 紧接着的 rect 读取就退化成强制同步重排（表现为每 5s 一次可感知微顿）
         if (target.attr('data-xdex-original-time') !== timeStr) target.attr('data-xdex-original-time', timeStr);
