@@ -1171,6 +1171,7 @@ function xdexEarlyDarkEnabled() {
       interceptReplyFormAutoCompress: true,
       enableSeamlessPaging: true,
       enableAutoSeamlessPaging: true,
+      enableUpwardSeamlessPaging: false,       // 串内向上无缝翻页（手动按钮）
       enableHDImageAndLayoutFix: true,               // 启用高清图片链接
       enableLinkBlank: true, // 串页新标签打开
       enableAutoUrlLinkify: true,
@@ -1410,6 +1411,14 @@ function xdexEarlyDarkEnabled() {
           if (this.state.timeDisplayMode !== 'exact') this.state.timeDisplayMode = 'relative';
           this.syncInputs();
           this.syncAuxiliaryControls();
+          // 向上翻页开关跨页同步：其它标签页改动后本页立即增删按钮
+          try {
+            const prevUp = ov && ov.enableUpwardSeamlessPaging;
+            const nextUp = nv && nv.enableUpwardSeamlessPaging;
+            if (prevUp !== nextUp && window.SeamlessPaging && typeof window.SeamlessPaging.setUpwardEnabled === 'function') {
+              window.SeamlessPaging.setUpwardEnabled(!!nextUp);
+            }
+          } catch (e) {}
           // 排序方式跨页同步：其他页面切换排序后，本页已打开（或已渲染）的颜文字面板立即重排
           try {
             const prevSort = ov && ov.kaomojiSort;
@@ -2283,7 +2292,7 @@ function xdexEarlyDarkEnabled() {
                 <div style="${checkboxItemStyle}"><input type="checkbox" id="sp_hideEmptyTitleEmail" class="xdex-switch" role="switch"><label for="sp_hideEmptyTitleEmail"> 隐藏无标题/无名氏/版规</label></div>
                 <div style="${checkboxItemStyle}"><input type="checkbox" id="sp_enableExternalImagePreview" class="xdex-switch" role="switch"><label for="sp_enableExternalImagePreview"> 显示外部图床</label></div>
                 <div style="${checkboxRowStyle}"><input type="checkbox" id="sp_enableAutoCookieRefresh" class="xdex-switch" role="switch"><label for="sp_enableAutoCookieRefresh"> 自动刷新饼干</label><input type="checkbox" id="sp_enableAutoCookieRefreshToast" class="xdex-switch" role="switch"><label for="sp_enableAutoCookieRefreshToast"> toast提示</label></div>
-                <div style="${checkboxRowStyle}"><input type="checkbox" id="sp_enableSeamlessPaging" class="xdex-switch" role="switch"><label for="sp_enableSeamlessPaging"> 无缝翻页</label><input type="checkbox" id="sp_enableAutoSeamlessPaging" class="xdex-switch" role="switch" checked><label for="sp_enableAutoSeamlessPaging"> 自动翻页</label></div>
+                <div style="${checkboxRowStyle}"><input type="checkbox" id="sp_enableSeamlessPaging" class="xdex-switch" role="switch"><label for="sp_enableSeamlessPaging"> 无缝翻页</label><input type="checkbox" id="sp_enableAutoSeamlessPaging" class="xdex-switch" role="switch" checked><label for="sp_enableAutoSeamlessPaging"> 自动</label><input type="checkbox" id="sp_enableUpwardSeamlessPaging" class="xdex-switch" role="switch"><label for="sp_enableUpwardSeamlessPaging"> 向上</label></div>
                 <div style="${checkboxItemStyle}"><input type="checkbox" id="sp_enableHDImageAndLayoutFix" class="xdex-switch" role="switch"><label for="sp_enableHDImageAndLayoutFix"> 图片控件-布局调整</label></div>
                 <div style="${checkboxItemStyle}"><input type="checkbox" id="sp_enableLinkBlank" class="xdex-switch" role="switch"><label for="sp_enableLinkBlank"> 新标签打开串</label></div>
                 <div style="${checkboxItemStyle}"><input type="checkbox" id="sp_enableAutoUrlLinkify" class="xdex-switch" role="switch"><label for="sp_enableAutoUrlLinkify"> 自动识别链接</label></div>
@@ -2816,13 +2825,24 @@ function xdexEarlyDarkEnabled() {
         window.__xdexSettingSaveWarned = true;
         console.warn('[X岛-EX] 设置写入失败，刷新后该设置可能丢失（' + where + '）', e);
       };
-      const saveReloadRequiredSettingsImmediately = () => {
+      // 取面板行的文案，用于把“设置已保存”改成描述具体动作的提示
+      const settingRowLabel = (el) => {
+        try {
+          const raw = $(el).closest('label').text() || '';
+          return raw.replace(/\s+/g, ' ').trim();
+        } catch (e) { return ''; }
+      };
+      const saveReloadRequiredSettingsImmediately = (evt) => {
         collectReloadRequiredSettingsFromPanel();
         try {
           GM_setValue(this.key, this.state);
           // 深色模式等即时生效项：保存后立即同步主题（无需刷新页面）
           if (typeof window.__xdexSyncDarkReaderTheme === 'function') window.__xdexSyncDarkReaderTheme();
-          toast('设置已保存，刷新后生效', 900, { queue: false, key: 'settings-saved' });
+          const el = evt && evt.target;
+          const name = el ? settingRowLabel(el) : '';
+          const isCheck = el && el.type === 'checkbox';
+          const action = isCheck ? ($(el).is(':checked') ? '已开启' : '已关闭') : '已保存';
+          toast((name ? '「' + name + '」' : '设置') + action + '，刷新后生效', 1200, { queue: false, key: 'settings-saved' });
         } catch (e) { warnSettingSaveFailed('需刷新项即时保存', e); }
       };
       const reloadRequiredSettingSelector = reloadRequiredSettingKeys.map(k => '#sp_' + k).join(',');
@@ -2935,6 +2955,14 @@ function xdexEarlyDarkEnabled() {
         this.state.enableSeamlessPaging = checked;
         try { GM_setValue(this.key, this.state); } catch (e) { warnSettingSaveFailed('无缝翻页', e); }
         toast('无缝翻页' + (checked ? '已开启（下一页按钮即时生效）' : '已关闭（触底观察器保留至刷新）'), 1400, { queue: false, key: 'immediate-toggle' });
+      });
+      // 向上翻页：即时增删按钮与哨兵，并广播到其它标签页
+      $('#sp_enableUpwardSeamlessPaging').off('change.xdexImmediateToggle').on('change.xdexImmediateToggle', () => {
+        const checked = $('#sp_enableUpwardSeamlessPaging').is(':checked');
+        this.state.enableUpwardSeamlessPaging = checked;
+        try { GM_setValue(this.key, this.state); } catch (e) { warnSettingSaveFailed('向上翻页', e); }
+        try { if (window.SeamlessPaging && typeof window.SeamlessPaging.setUpwardEnabled === 'function') window.SeamlessPaging.setUpwardEnabled(checked); } catch (e) {}
+        toast('向上翻页' + (checked ? '已开启' : '已关闭'), 1200, { queue: false, key: 'immediate-toggle' });
       });
       // 深色开关：切换时先加页面过渡类保证平滑，样式由 syncInputs/save 回调接管
       $('#sp_enableCustomDarkTheme')
@@ -3785,7 +3813,8 @@ $('#favorite-thread-inputs-container').off('click', '.favorite-thread-delete').o
         'enableAutoCookieRefresh', 'enableAutoCookieRefreshToast',
         'interceptReplyFormUnvcode', 'interceptReplyFormU200B',
         'interceptReplyFormAutoCompress', 'enableSeamlessPaging',
-        'enableAutoSeamlessPaging', 'enableHDImageAndLayoutFix',
+        'enableAutoSeamlessPaging', 'enableUpwardSeamlessPaging',
+        'enableHDImageAndLayoutFix',
         'enableLinkBlank', 'enableAutoUrlLinkify', 'enableQuotePreview',
         'enableUpdateCheck', 'enableImageContextMenu', 'enableQuickAddPostHistory', 'enableImageHideMode',
         'applyImageHideMode', 'imageViewerSeparators', 'enableDraft', 'timeDisplayMode',
@@ -5071,6 +5100,7 @@ $('#favorite-thread-inputs-container').off('click', '.favorite-thread-delete').o
         sp_enableAutoCookieRefreshToast: '自动刷新时显示toast提示，触发频率较高，建议关闭',
         sp_enableSeamlessPaging: '阅读到页面底部时无缝加载下一页并为新页首添加页码提示',
         sp_enableAutoSeamlessPaging: '滚动到页面底部后自动触发无缝翻页，关闭则可使用按钮手动无缝翻页',
+        sp_enableUpwardSeamlessPaging: '串内页在回复区顶部提供“加载上一页”按钮；开启后即时生效，无需刷新页面',
         sp_enableHDImageAndLayoutFix: 'X岛-揭示板的增强型体验:默认加载原图而非缩略图，并为所有图片添加X岛自带图片控件；调整布局，防止文字与图片溢出',
         sp_enableImageContextMenu: 'userscript模式：为图片/动图启用自定义右键菜单，关闭后保留浏览器原生图片右键菜单，复制图片过程中需要浏览器窗口在前台。\nextension模式：在浏览器右键菜单中添加“X岛-EX：复制GIF/APNG”按钮，仅用于复制GIF/APNG，在复制GIF/APNG过程中焦点可不在前台',
         sp_enableQuickAddPostHistory: 'userscript模式：右键串链接时，脚本自建菜单首项为“添加到发言历史”，可直接把该串/回复加入发言历史，无需先复制链接再手动添加。\nextension模式：在浏览器右键菜单中添加“X岛-EX：添加到发言历史”。仅在右键 /t/串号 链接时出现，默认开启、即时生效',
@@ -5254,6 +5284,7 @@ $('#favorite-thread-inputs-container').off('click', '.favorite-thread-delete').o
         'interceptReplyFormAutoCompress',
         'enableSeamlessPaging',
         'enableAutoSeamlessPaging',
+        'enableUpwardSeamlessPaging',
         'enableHDImageAndLayoutFix',
         'enableImageContextMenu',
         'enableQuickAddPostHistory',
@@ -11768,6 +11799,11 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
       });
     }
     let changed = false;
+    // 文档里已有标题页码栏时不再克隆：本函数只在 root 作用域内找 titlePag，
+    // 无缝翻页插入的分页条不含标题邻近关系，直接克隆会多出一条显示旧页页码的标题栏。
+    try {
+      if (document.querySelector('ul.uk-pagination[data-xdex-title-clone="1"]')) return false;
+    } catch (e) {}
     pags.forEach(pag => {
       if (!pag.isConnected) return;
       try { if (typeof rebuildPaginationPages === 'function') rebuildPaginationPages(pag); } catch (e) {}
@@ -13063,6 +13099,16 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
     let reachedLastPageAt = -1;
     let lastFinalToastTs = 0;
     let lastLoadedPage = 1;
+    // 向上无缝翻页（仅串内页）：firstLoadedPage = 已加载的最小页码；哨兵绑在回复流顶部
+    let firstLoadedPage = 1;
+    let loadingPrev = false;
+    let lastPrevCheckAt = 0;
+    let topSentinel = null;
+    let topObserver = null;
+    let upwardNativeBarPlaced = false;
+    let upwardTopAnchor = null;
+    const TOP_SENTINEL_ID = 'hld_auto_page_sentinel_top';
+    const UPWARD_BTN_ID = 'hld_upward_page_btn';
     let observer = null;
     let observerFrozen = false;
     let hasUserInteracted = false;
@@ -13101,6 +13147,7 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
       // let lastLoadedPage = originInfo.page || 1;
       lastLoadedPage = originInfo.page || 1;
       loadedPages.add(lastLoadedPage);
+      firstLoadedPage = lastLoadedPage;
       const SENTINEL_ID = 'hld_auto_page_sentinel';
       let sentinel = document.getElementById(SENTINEL_ID);
       // let observer = null;           // 新增：让 observer 可被其他函数控制
@@ -13234,7 +13281,7 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
         if (!root) return null;
         const replies = root.querySelectorAll('.h-threads-item-replies');
         if (!replies || replies.length === 0) return null;
-        return { root, lastReplies: replies[replies.length - 1] };
+        return { root, firstReplies: replies[0], lastReplies: replies[replies.length - 1] };
       }
       // 哨兵节点创建：串页/版块页共用，避免两处复制样式
       function ensureSentinelNode() {
@@ -13857,6 +13904,202 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
           startupPerfDebug.mark('seamless.loadNext.end', { lastLoadedPage, loading, done });
         }
       }
+      // ========== 向上无缝翻页（仅串内页） ==========
+      // 顶部哨兵绑定“回复流顶部”（第一个回复区之前），而不是文档顶部：
+      // 串首高度不定，且必须保持 OP 在最前，所以插入点固定在 OP 之后。
+      function hideUpwardTitlePagination() {
+        try {
+          document.querySelectorAll('ul.uk-pagination[data-xdex-title-clone="1"]').forEach(el => {
+            if (el.style.display !== 'none') el.style.display = 'none';
+          });
+        } catch (e) {}
+      }
+      // 关闭向上翻页时恢复页首页码栏，避免开关关闭后仍缺一条栏
+      function showUpwardTitlePagination() {
+        try {
+          document.querySelectorAll('ul.uk-pagination[data-xdex-title-clone="1"]').forEach(el => {
+            if (el.style.display === 'none') el.style.display = '';
+          });
+        } catch (e) {}
+      }
+      function ensureTopSentinelNode() {
+        if (!topSentinel) {
+          topSentinel = document.createElement('div');
+          topSentinel.id = TOP_SENTINEL_ID;
+          topSentinel.style.height = '1px';
+          topSentinel.style.width = '100%';
+          topSentinel.style.pointerEvents = 'none';
+        }
+        return topSentinel;
+      }
+      function getUpwardTopAnchor() {
+        if (upwardTopAnchor && upwardTopAnchor.isConnected) return upwardTopAnchor;
+        const containers = getRootRepliesContainer();
+        upwardTopAnchor = (containers && containers.firstReplies) || null;
+        return upwardTopAnchor;
+      }
+      function ensureTopSentinelPlaced() {
+        ensureTopSentinelNode();
+        const anchor = getUpwardTopAnchor();
+        if (!anchor) return;
+        if (anchor.previousSibling !== topSentinel && anchor.previousElementSibling !== topSentinel) {
+          anchor.parentNode.insertBefore(topSentinel, anchor);
+        }
+      }
+      function computePrevUrl() {
+        if (firstLoadedPage <= 1) return null;
+        const tid = originInfo.threadId || document.querySelector('[data-threads-id]')?.getAttribute('data-threads-id');
+        if (!tid) return null;
+        return buildThreadPageUrl(tid, firstLoadedPage - 1);
+      }
+      function getUpwardButton() {
+        return document.getElementById(UPWARD_BTN_ID);
+      }
+      function updateUpwardButton() {
+        const btn = getUpwardButton();
+        if (!btn) return;
+        if (firstLoadedPage <= 1) { btn.style.display = 'none'; return; }
+        btn.style.display = 'block';
+        if (!loadingPrev) {
+          btn.textContent = '加载上一页（第 ' + (firstLoadedPage - 1) + ' 页）';
+          btn.setAttribute('data-state', 'idle');
+        }
+      }
+      function placeUpwardButton() {
+        if (!cfg.enableUpwardSeamlessPaging) return;
+        if (getUpwardButton()) { updateUpwardButton(); return; }
+        const btn = createSeamlessLoadMoreButton(() => { loadPrev({ byUser: true }); }, {
+          id: UPWARD_BTN_ID,
+          direction: 'prev',
+          label: '加载上一页'
+        });
+        const anchor = getUpwardTopAnchor();
+        if (!anchor) return;
+        ensureTopSentinelPlaced();
+        anchor.parentNode.insertBefore(btn, anchor);
+        updateUpwardButton();
+      }
+      async function loadPrev(options) {
+        const opts = options || {};
+        if (!isThreadPage) return;
+        if (!cfg.enableUpwardSeamlessPaging) return;
+        if (loadingPrev) return;
+        const now = Date.now();
+        if (now - lastPrevCheckAt < 800) return;
+        lastPrevCheckAt = now;
+        if (firstLoadedPage <= 1) {
+          if (opts.byUser) toast('已经是第一页了', 900);
+          updateUpwardButton();
+          return;
+        }
+        const prevPageNum = firstLoadedPage - 1;
+        if (loadedPages.has(prevPageNum)) return;
+        const prevUrl = computePrevUrl();
+        if (!prevUrl) return;
+        loadingPrev = true;
+        const btn = getUpwardButton();
+        if (btn) {
+          btn.textContent = '正在加载第 ' + prevPageNum + ' 页……';
+          btn.setAttribute('data-state', 'loading');
+        }
+        try {
+          const res = await fetch(prevUrl, { credentials: 'same-origin' });
+          if (!res.ok) {
+            if (btn) { btn.textContent = '加载失败，点击重试'; btn.setAttribute('data-state', 'error'); }
+            return;
+          }
+          const html = await res.text();
+          const { replies, pagination } = extractFromHTML(html);
+          if (!replies) {
+            if (btn) { btn.textContent = '加载失败，点击重试'; btn.setAttribute('data-state', 'error'); }
+            return;
+          }
+          let pagClone = pagination ? pagination.cloneNode(true) : null;
+          if (!pagClone) {
+            pagClone = document.createElement('ul');
+            pagClone.className = 'uk-pagination uk-pagination-left h-pagination';
+          }
+          pagClone.setAttribute('hld-auto-page', 'ok');
+          removeIdsFromNode(pagClone);
+          const lastPageNum = parseLastPageFromPagination(pagClone);
+          if (lastPageNum) pagClone.setAttribute('data-last-page', String(lastPageNum));
+          pagClone.setAttribute('data-cloned-page', String(prevPageNum));
+          if (typeof rebuildPaginationPages === 'function') rebuildPaginationPages(pagClone);
+          if (typeof processPagination === 'function') processPagination(pagClone);
+          const repliesClone = replies.cloneNode(true);
+          repliesClone.setAttribute('data-cloned-page', String(prevPageNum));
+          removeIdsFromNode(repliesClone);
+          try { if (typeof preprocessPageEnhancementsBeforeInsert === 'function') preprocessPageEnhancementsBeforeInsert(repliesClone, cfg); } catch (e) {}
+          const containers = getRootRepliesContainer();
+          if (!containers || !containers.firstReplies) return;
+          // 原生页的回复区没有页标记，补上当前页，供图集等按页归组
+          if (containers.firstReplies && !containers.firstReplies.hasAttribute('data-cloned-page')) {
+            containers.firstReplies.setAttribute('data-cloned-page', String(firstLoadedPage));
+          }
+          const anchor = getUpwardTopAnchor();
+          if (!anchor) return;
+          // 原生页没有“自己上方的页码栏”（站点只有页首页码栏与底部页码栏），
+          // 首次向上加载时补一条，保证每个页交界处都有页码栏
+          let nativeBar = null;
+          if (!upwardNativeBarPlaced) {
+            const bottomPag = getSeamlessBottomPagination();
+            if (bottomPag) {
+              nativeBar = bottomPag.cloneNode(true);
+              removeIdsFromNode(nativeBar);
+              nativeBar.removeAttribute('data-xdex-title-clone');
+              nativeBar.setAttribute('hld-auto-page', 'ok');
+              nativeBar.setAttribute('data-cloned-page', String(firstLoadedPage));
+              const nativeLast = parseLastPageFromPagination(nativeBar);
+              if (nativeLast) nativeBar.setAttribute('data-last-page', String(nativeLast));
+              if (typeof rebuildPaginationPages === 'function') rebuildPaginationPages(nativeBar);
+              if (typeof processPagination === 'function') processPagination(nativeBar);
+              upwardNativeBarPlaced = true;
+            }
+          }
+          // 补偿基准：插入前沿用的第一条回复。增强流程可能重建容器，因此记录回复号，
+          // 每次按回复号重新查找节点，保证补偿基准始终有效。
+          const trackIdEl = (containers && containers.firstReplies)
+            ? containers.firstReplies.querySelector('[data-threads-id]')
+            : null;
+          const trackId = trackIdEl ? trackIdEl.getAttribute('data-threads-id') : '';
+          const trackEl = trackIdEl || anchor;
+          const fallbackOffset = trackEl.getBoundingClientRect().top;
+          // 插入顺序：页码栏(上一页) → 回复区(上一页) → 页码栏(原生页) → 原生回复区
+          if (nativeBar) anchor.parentNode.insertBefore(nativeBar, anchor);
+          anchor.parentNode.insertBefore(repliesClone, nativeBar || anchor);
+          (nativeBar || anchor).parentNode.insertBefore(pagClone, repliesClone);
+          upwardTopAnchor = pagClone;
+          reinitForNewContent(repliesClone);
+          applyPageEnhancements(repliesClone, cfg);
+          loadedPages.add(prevPageNum);
+          firstLoadedPage = prevPageNum;
+          hideUpwardTitlePagination();
+          // 地址栏与浏览历史跟随“最上已加载页”：用 replaceState 不堆叠历史条目，
+          // 刷新(F5)时浏览器直接按地址栏重载该页，与页面内容一致。
+          try { history.replaceState(null, '', prevUrl); } catch (e) {}
+          recordThreadHistoryProgress({ url: prevUrl, page: prevPageNum, reason: 'seamless-page-up', allowPageBack: true });
+          refreshEnhanceIslandAutoTitle();
+          ensureTopSentinelPlaced();
+          updateUpwardButton();
+          // 视口保持：插入后同步补偿一次，把“插入前正在阅读的回复”放回原视口位置。
+          // 之后的图片撑高交给浏览器原生滚动锚定处理，避免多次补偿与用户滚动互相拉扯。
+          const applyAnchor = () => {
+            const cur = (trackId && document.querySelector('[data-threads-id="' + trackId + '"]')) || null;
+            if (!cur) return;
+            const target = Math.round(window.scrollY + cur.getBoundingClientRect().top - fallbackOffset);
+            if (Math.abs(target - window.scrollY) < 1) return;
+            try { window.scrollTo(0, target); } catch (e) {}
+          };
+          applyAnchor();
+          if (opts.byUser) toast('已加载第 ' + prevPageNum + ' 页', 900);
+          else showRefreshStatus('已加载第 ' + prevPageNum + ' 页', 900);
+        } catch (e) {
+          if (btn) { btn.textContent = '加载失败，点击重试'; btn.setAttribute('data-state', 'error'); }
+        } finally {
+          loadingPrev = false;
+          updateUpwardButton();
+        }
+      }
       async function loadNextBoard() {
         const loadNextBoardStarted = typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now();
         startupPerfDebug.mark('seamless.loadNextBoard.start', { lastLoadedPage, loading, done });
@@ -14042,15 +14285,19 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
       function initObserver() { bindSeamlessAutoLoad('thread'); }
       function initObserverBoard() { bindSeamlessAutoLoad('board'); }
       // Phase3-1：串内/版块手动按钮样式去重
-      function createSeamlessLoadMoreButton(onClick) {
+      function createSeamlessLoadMoreButton(onClick, options) {
+        const opts = options || {};
         const btn = document.createElement('div');
         btn.className = 'xdex-placeholder';
-        btn.textContent = '加载下一页';
+        btn.textContent = opts.label || '加载下一页';
+        if (opts.id) btn.id = opts.id;
+        if (opts.direction) btn.setAttribute('data-direction', opts.direction);
+        // 半透明中性色：浅色/深色主题下都可读，不写死浅底
         btn.style.cssText = `
           padding: 6px 10px;
-          background: rgb(250, 250, 250);
-          color: rgb(136, 136, 136);
-          border: 1px dashed rgb(187, 187, 187);
+          background: rgba(127, 127, 127, 0.10);
+          color: rgba(127, 127, 127, 0.95);
+          border: 1px dashed rgba(127, 127, 127, 0.45);
           margin: 10px auto;
           cursor: pointer;
           width: 100%;
@@ -14096,6 +14343,11 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
           bindSeamlessManualLoad(seamlessMode);
         }
       }
+      // 向上无缝翻页：仅串内页，独立开关；仅手动按钮触发，无自动加载
+      if (isThreadPage && cfg.enableUpwardSeamlessPaging) {
+        ensureTopSentinelPlaced();
+        placeUpwardButton();
+      }
       // 调试：检查 loadNext 是否存在（默认静默；开 xdexSeamlessDebug 才输出）
       seamlessDebugLog('=== 定义 window.SeamlessPaging 前的检查 ===');
       seamlessDebugLog('loadNext 类型:', typeof loadNext);
@@ -14104,6 +14356,27 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
       seamlessDebugLog('loadNextFunc 类型:', typeof loadNextFunc);
       // 为拦截中间页发送成功分支提供无缝翻页调用
       window.SeamlessPaging = {
+        // 向上翻页开关即时生效：本页立即出现/移除按钮与顶部哨兵，无需刷新
+        setUpwardEnabled: function (on) {
+          try {
+            cfg.enableUpwardSeamlessPaging = !!on;
+            if (!isThreadPage) return;
+            if (on) {
+              ensureTopSentinelPlaced();
+              placeUpwardButton();
+            } else {
+              const btn = getUpwardButton();
+              if (btn && btn.parentNode) btn.parentNode.removeChild(btn);
+              if (topSentinel && topSentinel.parentNode) topSentinel.parentNode.removeChild(topSentinel);
+              topSentinel = null;
+              // 已插入过原生页页码栏时保持隐藏，避免与克隆栏重复；未插入过则恢复
+              if (!upwardNativeBarPlaced) showUpwardTitlePagination();
+            }
+          } catch (e) {}
+        },
+        loadPrev: function() {
+          return loadPrev({ byUser: true });
+        },
         loadNext: function() {
           seamlessDebugLog('=== window.SeamlessPaging.loadNext 被调用 ===');
           seamlessDebugLog('调用时 loadNext 类型:', typeof loadNext);
@@ -32990,7 +33263,11 @@ function 注册自动保存编辑() {
     record.key = key;
     record.mode = parsed.mode;
     record.threadId = parsed.threadId;
-    record.page = Math.max(Number(record.page) || 1, Number(options.page || parsed.page) || 1);
+    // allowPageBack：向上无缝翻页要如实把“最近查看页”退回到更早的页；
+    // 最远页由 maxVisitedPage 单调维护，不受回翻影响。
+    record.page = options.allowPageBack
+      ? (Number(options.page || parsed.page) || 1)
+      : Math.max(Number(record.page) || 1, Number(options.page || parsed.page) || 1);
     record.url = options.url || parsed.url;
     // record.lastScrollY 已弃用（见 extractThreadHistoryRecord 处说明）
     // record.lastScrollY = Math.max(0, Math.floor(window.scrollY || 0));
@@ -39251,6 +39528,7 @@ function initReplyParamScrollTo() {
     interceptReplyFormAutoCompress: '自动压缩图片',
     enableSeamlessPaging: '无缝翻页',
     enableAutoSeamlessPaging: '自动无缝翻页',
+    enableUpwardSeamlessPaging: '向上无缝翻页',
     enableHDImageAndLayoutFix: '原图加载与布局修复',
     enableLinkBlank: '链接新标签页打开',
     enableAutoUrlLinkify: '网址自动转链接',

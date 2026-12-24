@@ -381,10 +381,10 @@ function testSettingsPanelSaveAndReloadContract() {
   assert(upstream.includes("'toggleSidebar'"), 'reload-required setting list must include the final regular checkbox setting');
   assert(upstream.includes('collectReloadRequiredSettingsFromPanel'), 'settings panel must collect reload-required checkbox state through a named helper');
   assert(upstream.includes("reloadRequiredSettingKeys.forEach(k => { this.state[k] = $('#sp_' + k).is(':checked'); })"), 'reload-required checkbox state must be collected from current panel inputs');
-  assert(upstream.includes('const saveReloadRequiredSettingsImmediately = () => {'), 'settings panel must save reload-required checkbox changes immediately');
+  assert(upstream.includes('const saveReloadRequiredSettingsImmediately = (evt) => {'), 'settings panel must save reload-required checkbox changes immediately');
   assert(upstream.includes(".off('change.xdexReloadSettingSave')"), 'settings panel must namespace immediate-save checkbox change handlers');
   assert(upstream.includes(".on('change.xdexReloadSettingSave', saveReloadRequiredSettingsImmediately)"), 'settings panel must persist reload-required checkbox changes on change');
-  assert(upstream.includes("toast('设置已保存，刷新后生效'"), 'immediate checkbox save must tell users the change will apply after refresh');
+  assert(upstream.includes("toast((name ? '「' + name + '」' : '设置') + action + '，刷新后生效'"), 'immediate checkbox save must tell users the change will apply after refresh');
   assert(/\$\('#sp_apply'\)\.off\('click'\)\.on\('click',\s*\(\)\s*=>\s*\{\s*collectReloadRequiredSettingsFromPanel\(\);/.test(upstream), '保存并刷新 must reuse the same checkbox collection helper before saving and reloading');
   assert(!upstream.includes('<button id="sp_apply" style="padding:6px 10px;">应用更改</button>'), 'old 应用更改 button label must not remain');
 }
