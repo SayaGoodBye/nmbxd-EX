@@ -1122,7 +1122,7 @@ function testBrowsingHistoryExtractionAndRenderingContract() {
 function testRelativeTimeIdempotenceContract() {
   const upstream = readUpstreamUserscript();
   assert(upstream.includes("const timeStr = target.attr('data-xdex-original-time') || target.attr('title') || target.text().trim()"), 'Relative time formatter must always prefer the stable original timestamp');
-  assert(upstream.includes('if (Number.isNaN(date.getTime())) return;'), 'Relative time formatter must ignore invalid/non-machine time strings to avoid NaN prefixes');
+  assert(upstream.includes('function parseXdexDateTime(str)') && upstream.includes('return Number.isNaN(date.getTime()) ? null : date;'), 'Relative time formatter must ignore invalid/non-machine time strings to avoid NaN prefixes');
   assert(upstream.includes("target.attr('data-xdex-original-time', timeStr)"), 'Relative time formatter must bind the original timestamp for future refreshes');
   assert(upstream.includes("const timeStr = target.attr('data-xdex-original-time') || target.attr('title');"), 'Exact-time restore must prefer the same original timestamp marker');
   assert(upstream.includes('function formatRelativeTimeMachineTime(ts)'), 'Relative time formatter must have a reusable machine-time formatter');
