@@ -118,9 +118,15 @@ function xdexExportIsSameCookie(a, b) {
   return xdexExportShortHash(ra) === xdexExportShortHash(rb);
 }
 
-function xdexExportEntryUrl(tid, page, isOp) {
+// 条目链接：OP 用 /t/{tid}，回复用 /t/{tid}?r={回复号}&page={n}
+// ★ 必须带 ?r=：只给 /page/{n} 只能落在页顶，无法定位到具体楼层（用户报过）。
+//   保留无 replyId 时的旧退化形式，兼容旧调用与历史测试。
+function xdexExportEntryUrl(tid, page, isOp, replyId) {
   const base = `${XDEX_EXPORT_SITE_BASE}/t/${tid}`;
-  return isOp ? base : `${base}/page/${Math.max(1, Number(page) || 1)}`;
+  if (isOp) return base;
+  const p = Math.max(1, Number(page) || 1);
+  const rid = String(replyId == null ? '' : replyId).trim();
+  return rid ? `${base}?r=${rid}&page=${p}` : `${base}/page/${p}`;
 }
 
 function xdexExportCollectEntries(threadObj, page) {
@@ -195,7 +201,7 @@ function xdexExportAppendEntry(lines, entry, ctx) {
   const tid = ctx && ctx.tid;
   const isPo = !!(ctx && ctx.isPo);
   const page = entry.page || 1;
-  const url = xdexExportEntryUrl(tid, page, entry.isOp);
+  const url = xdexExportEntryUrl(tid, page, entry.isOp, entry.id);
   const hash = xdexExportShortHash(entry.userHash);
   const head = [];
   head.push(isMd ? `[${entry.id}](${url})` : entry.id);

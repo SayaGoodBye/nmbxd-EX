@@ -19,7 +19,7 @@
       '__xdexCookieLogCount',
       '__xdexCookieLogDisable',
       '__xdexCookieLogEnable',
-      '__xdexCookieLogStatus'
+      '__xdexCookieLogStatus',
   ]);
   let userscriptInitContent = null;
   let wrappedInitContent = null;

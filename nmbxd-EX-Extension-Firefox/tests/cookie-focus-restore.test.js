@@ -43,6 +43,9 @@ const rfSrc = extractFn('restorePostTextareaFocus');
 // switchRequest 现在会校验响应体（站点失败时仍返回 HTTP 200 + <p class="error">），
 // 因此沙箱里必须同时具备该判定函数，否则纯逻辑用例会因 ReferenceError 假失败。
 const parseSrc = extractFn('parseThinkPhpResult');
+const fpSrc = extractFn('xdexCookieFp');
+const rawUhSrc = extractFn('readRawUserhashFromCookie');
+const countUhSrc = extractFn('countUserhashCookies');
 
 // ─────────── ① 选项存在且位置正确 ───────────
 test('switch_cookie 支持 focusBackNow 选项', () => {
@@ -67,6 +70,8 @@ test('请求挂起时焦点已回归（模拟网络延迟）', () => {
   let requested = 0;                       // 已发出的请求次数（同步可见）
   const sandbox = {
     console: { log: () => {}, warn: () => {} },
+    xdexCookieLog: () => {}, xdexCookieFp: (v) => (v ? { len: String(v).length } : null),
+    readRawUserhashFromCookie: () => null, countUserhashCookies: () => 0,
     GM_setValue: () => {},
     // 调试埋点 + 自定义饼干分支的真实依赖：桩成与焦点时序无关的最小实现
     xdexDbg: () => {},
@@ -102,7 +107,7 @@ test('请求挂起时焦点已回归（模拟网络延迟）', () => {
     },
   };
   vm.createContext(sandbox);
-  vm.runInContext(parseSrc + '\n' + rfSrc + '\n' + fnSrc + '\nthis.switch_cookie = switch_cookie;', sandbox);
+  vm.runInContext(parseSrc + '\n' + fpSrc + '\n' + rawUhSrc + '\n' + countUhSrc + '\n' + '\n' + rfSrc + '\n' + fnSrc + '\nthis.switch_cookie = switch_cookie;', sandbox);
 
   sandbox.switch_cookie({ id: 'abc', name: 'X' }, { silent: true, focusBackNow: true });
   assert(focused === 1, `发起请求后焦点应已回归 1 次，实际 ${focused}（请求尚未完成）`);
@@ -118,6 +123,8 @@ test('未传 focusBackNow 时不得提前聚焦（保持既有调用方行为）
   let focused = 0;
   const sandbox = {
     console: { log: () => {}, warn: () => {} },
+    xdexCookieLog: () => {}, xdexCookieFp: (v) => (v ? { len: String(v).length } : null),
+    readRawUserhashFromCookie: () => null, countUserhashCookies: () => 0,
     GM_setValue: () => {}, xdexDbg: () => {}, xdexDbgCookieTag: (c) => (c ? 'tag' : null), isCustomCookie: (c) => !!(c && c.custom), getCustomCookieValue: () => 'v', getCurrentCookie: () => null, abbreviateName: (n) => String(n), LAST_USED_COOKIE_KEY: 'k',
     updateCurrentCookieDisplay: () => {}, updateDropdownUI: () => {}, getCookiesList: () => ({}), removeDateString: () => {},
     updatePreviewCookieId: () => {}, toast: () => {}, setTimeout: () => 0,
@@ -126,7 +133,7 @@ test('未传 focusBackNow 时不得提前聚焦（保持既有调用方行为）
     $: { get: () => { const o = { done: () => o, fail: () => o }; return o; } },
   };
   vm.createContext(sandbox);
-  vm.runInContext(parseSrc + '\n' + rfSrc + '\n' + fnSrc + '\nthis.switch_cookie = switch_cookie;', sandbox);
+  vm.runInContext(parseSrc + '\n' + fpSrc + '\n' + rawUhSrc + '\n' + countUhSrc + '\n' + '\n' + rfSrc + '\n' + fnSrc + '\nthis.switch_cookie = switch_cookie;', sandbox);
   sandbox.switch_cookie({ id: 'abc', name: 'X' }, { silent: true });
   assert(focused === 0, `未开启 focusBackNow 时不应提前聚焦，实际 ${focused}`);
 });
@@ -193,6 +200,8 @@ test('会话对齐判定：行为验证（document.cookie 为空时仍返回 tru
   const CUSTOM = '%99xABCDEFGHIJ';
   const sandbox = {
     console: { log: () => {}, warn: () => {} },
+    xdexCookieLog: () => {}, xdexCookieFp: (v) => (v ? { len: String(v).length } : null),
+    readRawUserhashFromCookie: () => null, countUserhashCookies: () => 0,
     document: { cookie: '' },          // 模拟 httpOnly：JS 读不到 userhash
     getCurrentCookie: () => ({ custom: true, name: 'NMB' }),
     getCustomCookieValue: () => CUSTOM,

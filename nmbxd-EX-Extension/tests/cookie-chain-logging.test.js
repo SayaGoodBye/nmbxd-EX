@@ -58,17 +58,33 @@ test('★ xdexCookieLog 必须用字面量前缀（避开 TDZ）', () => {
   assert(/try\s*\{/.test(body) && /\}\s*catch/.test(body), 'must be wrapped in try/catch');
 });
 
-test('★★ 必须双输出：单行 JSON 字符串 + 可展开对象', () => {
+test('★★ 必须只输出单行 JSON 字符串（不得再打印折叠对象）', () => {
   const body = cookieLogBody();
-  // ① 单行字符串：导出/复制后仍可读（浏览器导出时对象会被折叠成 "Object"）
+  // 单行字符串：导出/复制后仍可读
   assert(/console\.log\('\[xdex-cookie\] ' \+ tag \+ ' ' \+ json\)/.test(body),
     'must print a single-line string containing JSON (survives log export)');
   assert(/JSON\.stringify\(payload\)/.test(body), 'must serialize the payload with JSON.stringify');
-  // ② 对象：控制台可展开
-  assert(/console\.log\('\[xdex-cookie\] ' \+ tag, payload\)/.test(body),
-    'must also print the object separately (expandable in DevTools)');
-  // 两次输出必须共用同一 payload，避免内容不一致
+  // 实测（www.nmbxd1.com-1797305947150.log）：第二条 console.log(前缀, payload) 导出后被
+  // 折叠成 `{t: '...', host: '...', …}`（不可解析的 JSON），与单行 JSON 重复，形成噪声。
+  assert(!/console\.log\('\[xdex-cookie\] ' \+ tag, payload\)/.test(body),
+    'must NOT print the expandable object (DevTools export folds it into bogus JSON noise)');
   assert(!/JSON\.stringify\(data\)/.test(body), 'must stringify the merged payload, not the raw arg');
+});
+
+test('★★ dump 文本模式必须逐条 console.log（单条消息 5000 字符截断会丢日志）', () => {
+  const i = src.indexOf('dump: function (asText)');
+  assert(i >= 0, 'dump must exist');
+  const body = src.slice(i, i + 1100);
+  // 实测 2026-12-15：105 条拼成一个字符串 console.log 后，DevTools 导出只剩前 8 条
+  // （第 14 行正好断在 5000 字符处）。必须每条独立一条 console.log。
+  assert(/for \(let i = 0; i < lines\.length; i\+\+\) console\.log\(lines\[i\]\)/.test(body),
+    'text mode must print each line in its own console.log call (avoid 5000-char truncation)');
+  assert(!/console\.log\(out\)/.test(body), 'must NOT print the joined blob in one call');
+  assert(!/lines\.join\('\\n'\)/.test(body), 'must not join into a single blob for console output');
+  // 返回值仍必须是短摘要（DevTools 会回显返回值，全文会造成重复）
+  assert(/if \(asText === false\) return ring;/.test(body), 'array mode must return the ring array for copy()');
+  assert(/return '\[xdex-cookie\] ' \+ ring\.length \+ ' entries';/.test(body),
+    'text mode must return a short summary, not the full text');
 });
 
 test('JSON 序列化失败必须兜底', () => {
@@ -85,12 +101,17 @@ test('日志必须带 host 与 path', () => {
 });
 
 // ─────────── ② 绝不泄露完整 userhash ───────────
-test('★★ 指纹函数只返回 len/sha8/head8/tail4，不返回完整值', () => {
+test('★★ 指纹函数只返回 len/sha8/head8/head16/tail4，不返回完整值', () => {
   const i = src.indexOf('function xdexCookieFp(');
   assert(i >= 0, 'xdexCookieFp must exist');
   const body = src.slice(i, src.indexOf('\n}', i) + 2);
   assert(/len:/.test(body) && /sha8:/.test(body), 'must expose len + sha8');
   assert(/head8:/.test(body) && /tail4:/.test(body), 'must expose head8 + tail4 only');
+  // 新增 head16：用于对照不同环节的原值前 16 位（识别 1/3 饼干 +/%2B 转义差异），
+  // 但短值必须退回 head8，避免把短 cookie 整体导出。
+  assert(/head16:/.test(body), 'must expose head16 for cross-stage prefix comparison');
+  assert(/s\.length > 20 \? s\.slice\(0, 16\) : s\.slice\(0, 8\)/.test(body),
+    'head16 must fall back to head8 for short values (never leak a full short cookie)');
   // 不得返回完整原始值
   assert(!/\bvalue:\s*s\b/.test(body), 'must NOT return the full raw value');
   assert(!/\bfull:/.test(body), 'must NOT expose a full field');
@@ -198,6 +219,84 @@ test('caller 必须在各调用点显式传入', () => {
   ['P0-align', 'autoApply', 'dropdown:site'].forEach(c => {
     assert(callers.some(x => x.includes(c)), 'missing explicit caller: ' + c);
   });
+});
+
+// ─────────── 发送链路：**只在异常时记录**（避免噪声淹没偶发 bug） ───────────
+test('★★ dropdown 只在回落时记录（正常渲染不刷日志）', () => {
+  assert(/xdexCookieLog\('dropdown:FALLBACK'/.test(src), 'must log the fallback case');
+  // 反例守卫：不得每次渲染都打（旧写法是 xdexCookieLog('dropdown:SET') 无条件调用）
+  assert(!/xdexCookieLog\('dropdown:SET'/.test(src),
+    'must NOT log on every render — normal path must stay silent');
+  const i = src.indexOf("xdexCookieLog('dropdown:FALLBACK'");
+  const before = src.slice(Math.max(0, i - 400), i);
+  assert(/if\s*\(isFallback\)/.test(before), 'the log must be gated by isFallback');
+});
+
+test('★★ send:ANOMALY 只在"无身份"或"UI 与身份不符"时记录', () => {
+  const i = src.indexOf("xdexCookieLog('send:ANOMALY'");
+  assert(i >= 0, 'send:ANOMALY must exist');
+  const before = src.slice(Math.max(0, i - 900), i);
+  assert(/_mismatch/.test(before) && /_noIdentity/.test(before), 'must compute the two anomaly conditions');
+  assert(/if\s*\(_mismatch \|\| _noIdentity\)/.test(before), 'must be gated (normal sends stay silent)');
+  const seg = src.slice(i, i + 800);
+  assert(/why:/.test(seg), 'must state which anomaly');
+  assert(/dropdownShown:/.test(seg), 'must record what the UI shows');
+  assert(/storedNow:/.test(seg), 'must record the actual stored identity');
+});
+
+test('★★ send:NO-VALUE 只在没解析出显式身份时记录', () => {
+  const i = src.indexOf("xdexCookieLog('send:NO-VALUE'");
+  assert(i >= 0, 'send:NO-VALUE must exist');
+  const before = src.slice(Math.max(0, i - 300), i);
+  assert(/if\s*\(!cookieValue\)/.test(before), 'must be gated by missing value');
+  // 站点饼干走"站点 switchTo 写入的会话身份"属设计内（不注入导出值），
+  // 不得被当成"没解析出身份"而刷出这条日志。
+  const seg = src.slice(i, i + 600);
+  assert(/source:/.test(seg), 'must report why no value was resolved');
+  assert(/sessionUh:/.test(seg), 'must record session fingerprint');
+});
+
+test('★★ send:FALLBACK-SESSION 必须记录（真正的空身份发送入口）', () => {
+  const i = src.indexOf("xdexCookieLog('send:FALLBACK-SESSION'");
+  assert(i >= 0, 'must log before falling back to browser session identity');
+  const seg = src.slice(i, i + 600);
+  assert(/willEnforceSwitch:/.test(seg), 'must report whether a switch will be attempted');
+  assert(/sessionUhBefore:/.test(seg), 'must record session identity before sending');
+  assert(/send:FALLBACK-SENT/.test(src), 'must also log after the fallback request completes');
+});
+
+test('★ 正常发送路径必须保持静默（send:USE 不得进持久化日志）', () => {
+  const hits = (src.match(/xdexCookieLog\('send:USE'/g) || []).length;
+  assert(hits === 0, 'send:USE must NOT be persisted — it fires on every successful send (noise)');
+  // xdexDbg 版本保留（控制台即时诊断用），只是不进环形日志
+  assert(/xdexDbg\('send:USE'/.test(src), 'the console-only variant should remain');
+});
+
+test('★★ 发送被拒（send:FAIL）必须持久化到 ring，并带发送前身份快照', () => {
+  // 原先 send:FAIL 只走 xdexDbg（console.log，不落盘）→ 用户导出日志拿不到服务器回话。
+  const i = src.indexOf("xdexCookieLog('send:FAIL'");
+  assert(i >= 0, 'send:FAIL must be persisted to the ring log');
+  const seg = src.slice(i, i + 900);
+  assert(/serverMsg:/.test(seg), 'must record the server reply');
+  assert(/looksNotApplied:/.test(seg), 'must classify the 未应用 cookie receipt');
+  assert(/looksLoginWall:/.test(seg), 'must classify the login-wall receipt');
+  assert(/pre:\s*lastSendIdentitySnapshot/.test(seg), 'must attach the pre-send identity snapshot');
+  // 同时必须保留控制台版本（现场调试用）
+  assert(/xdexDbg\('send:FAIL'/.test(src), 'console-only variant must remain');
+});
+
+test('★★ 发送前身份快照只存内存、不进 ring；异常路径才落盘', () => {
+  const i = src.indexOf('let lastSendIdentitySnapshot');
+  assert(i >= 0, 'must keep a last-send identity snapshot in memory');
+  // 快照赋值处不得调用 xdexCookieLog（否则每次发送都被持久化 → 噪声）
+  const j = src.indexOf('lastSendIdentitySnapshot = {');
+  const seg = src.slice(j, j + 700);
+  assert(!/xdexCookieLog\(/.test(seg), 'snapshot assignment must not write to the ring log');
+  // send:ERROR（网络/超时/切换失败抛错）也必须落盘并带快照
+  assert(/xdexCookieLog\('send:ERROR'/.test(src), 'send:ERROR must be persisted');
+  const k = src.indexOf("xdexCookieLog('send:ERROR'");
+  const seg2 = src.slice(k, k + 700);
+  assert(/pre:\s*lastSendIdentitySnapshot/.test(seg2), 'send:ERROR must attach the pre-send snapshot');
 });
 
 // ─────────── ④ 关键诊断信息必须齐全 ───────────
@@ -316,8 +415,17 @@ test('★ 关闭状态必须跨页面保持（读取开关，而非仅内存标�
   const i = src.indexOf('function __xdexCookieLogEnabled(');
   assert(i >= 0, 'enabled() helper must exist');
   const body = src.slice(i, i + 400);
-  assert(/GM_getValue\(XDEX_COOKIE_LOG_ENABLED_KEY, true\)/.test(body),
-    'must read the persisted switch (otherwise a refresh re-enables logging)');
+  assert(/GM_getValue\(XDEX_COOKIE_LOG_ENABLED_KEY, false\)/.test(body),
+    'must read the persisted switch with default OFF');
+  assert(/__xdexCookieLogEnabledCache = v === true/.test(body),
+    'only explicit true enables logging');
+});
+
+test('★ 启动时必须自动清理一次旧日志（默认关闭时）', () => {
+  assert(/XDEX_COOKIE_LOG_PURGED_KEY/.test(src), 'must have a one-time purge marker key');
+  const i = src.indexOf('XDEX_COOKIE_LOG_PURGED_KEY');
+  const body = src.slice(i, i + 600);
+  assert(/GM_setValue\(XDEX_COOKIE_LOG_KEY, \[\]\)/.test(body), 'must clear stored logs on first start');
 });
 
 test('★ 关闭后 persist 必须直接返回（不再写盘）', () => {
@@ -329,9 +437,10 @@ test('★ 关闭后 persist 必须直接返回（不再写盘）', () => {
 test('导出文本必须是单行 JSON（可直接复制）', () => {
   const i = src.indexOf('dump: function (asText)');
   assert(i >= 0, 'dump command must exist');
-  const body = src.slice(i, i + 700);
+  const body = src.slice(i, i + 1100);
   assert(/JSON\.stringify\(x\)/.test(body), 'each line must be JSON-serialized');
-  assert(/lines\.join/.test(body), 'must join lines for copy-friendly output');
+  assert(/ring\.map\(/.test(body), 'must build one line per entry');
+  assert(/console\.log\(lines\[i\]\)/.test(body), 'must print each line');
 });
 
 // ─────────── ⑥ now-cookie 写入必须标来源 ───────────
@@ -347,6 +456,132 @@ test('now-cookie:WRITE 必须带 by 字段说明来源', () => {
   const calls = src.match(/xdexCookieLog\('now-cookie:WRITE',\s*\{[^}]*\}/g) || [];
   assert(calls.length >= 6, 'expected >= 6 logged writes, got ' + calls.length);
   calls.forEach((c) => assert(/\bby:/.test(c), 'each must declare its origin via by: — got: ' + c.slice(0, 80)));
+});
+
+
+// ═══════ 2026-12 日志补全修复 ═══════
+test('★★ switchTo:RESP 的 jar 必须传真实比较值（不得传空串）', () => {
+  const i = src.indexOf('const switchRequest = () => new Promise');
+  assert(i >= 0, 'switchRequest must exist');
+  const seg = src.slice(i, i + 5200);
+  assert(!/xdexDbgJarBrief\(await jarGetAllCookies\(location\.href\), ''\)/.test(seg),
+    'must not pass empty string (sameAsWant would be always null)');
+  assert(/xdexDbgJarBrief\(await jarGetAllCookies\(location\.href\), _wantRaw \|\| _after\)/.test(seg),
+    'success path must use want cache or the post-switch session');
+  assert(/xdexDbgJarBrief\(await jarGetAllCookies\(location\.href\), _wantRaw \|\| _before\)/.test(seg),
+    'fail path must use want cache or the pre-switch session');
+});
+
+test('★★ switchTo:RESP 必须给出 afterMatchesWant / wantFp / wantKnown', () => {
+  const i = src.indexOf("xdexCookieLog('switchTo:RESP'");
+  assert(i >= 0, 'switchTo:RESP must exist');
+  const seg = src.slice(i, i + 1400);
+  assert(/wantKnown:/.test(seg), 'must report whether the target userhash is known');
+  assert(/wantFp:/.test(seg), 'must report the target fingerprint');
+  assert(/afterMatchesWant:/.test(seg), 'must report whether the post-switch session equals the target');
+  assert(/ok-already-want/.test(seg), 'verdict must distinguish "unchanged because already target"');
+});
+
+test('★★ 手动站点切换必须补取导出页目标值（否则 wantFp 恒 null）', () => {
+  // 实测 2026-12-15 日志（www.nmbxd1.com-1797323130744.log）：4 次下拉站点切换全部
+  // wantKnown:false / wantFp:null / afterMatchesWant:null，因为 siteCookieValueCache
+  // 只在 P0 对齐/发送路径填充。修复：switchRequest 发起 switchTo 时并行 fetch 导出页目标值。
+  const i = src.indexOf('const switchRequest = () => new Promise');
+  assert(i >= 0, 'switchRequest must exist');
+  const seg = src.slice(i, i + 1800);
+  assert(/fetchSiteCookieUserhashValue\(cookie\)/.test(seg),
+    'manual switch must fetch the export-page target value');
+  assert(/_wantPromise/.test(seg), 'must start the want fetch in parallel (do not block switchTo)');
+  const doneIdx = src.indexOf('const res = parseThinkPhpResult(text);', i);
+  assert(doneIdx > i, 'done handler must still parse the response');
+  const doneSeg = src.slice(doneIdx, doneIdx + 900);
+  assert(/await _wantPromise/.test(doneSeg), 'done handler must await the want fetch before logging');
+});
+
+test('★★ switch:STATE.compare 必须含 sessionVsWant', () => {
+  const i = src.indexOf('base.compare = {');
+  assert(i >= 0, 'compare must exist');
+  const seg = src.slice(i, i + 1100);
+  assert(/sessionVsWant:/.test(seg), 'must compare session userhash vs target');
+  assert(/wantFp:/.test(seg), 'must record the target fingerprint');
+});
+
+test('★★ 自定义饼干切换必须有 after 的 switch:STATE', () => {
+  const i = src.indexOf('if (isCustomCookie(cookie)) {', src.indexOf('function switch_cookie'));
+  assert(i >= 0, 'custom branch must exist');
+  const seg = src.slice(i, i + 3200);
+  assert(/_logSwitchState\('after'/.test(seg), 'custom branch must log the after snapshot');
+  assert(/custom-value-missing/.test(seg), 'missing custom value fail path must log after too');
+});
+
+test('★★ alignSessionToCookie 结果必须持久化（jar 与 document 两条路径）', () => {
+  const hits = (src.match(/'align-session:RESULT'/g) || []).length;
+  assert(hits >= 3, 'must log on jar ok, jar catch and document path; got ' + hits);
+  assert(/via:\s*result\.via \|\| 'jar'/.test(src), 'jar path must report via');
+  assert(/via:\s*'document'/.test(src), 'document path must report via');
+});
+
+test('★★ align:IN.expect 不得包含 cookie:WRITE（jar/QwQNT 路径不会出现）', () => {
+  const i = src.indexOf("xdexCookieLog('align:IN'");
+  const seg = src.slice(i, i + 900);
+  assert(!/'cookie:WRITE'/.test(seg), 'expect must not list cookie:WRITE (jar path never emits it)');
+  assert(/'switchTo:RESP'/.test(seg) && /'switch:STATE'/.test(seg), 'expect must list the new nodes');
+});
+
+test('★★ isNotAppliedCookiePage / page:TYPE 必须排除 script/style 文本', () => {
+  const i = src.indexOf('function isNotAppliedCookiePage(');
+  const body = src.slice(i, i + 4600);
+  assert(/script, style, noscript, template/.test(body),
+    'must strip script/style before scanning body text (logout page false positive)');
+  assert(/matched:/.test(body), 'must record which phrase matched');
+  const j = src.indexOf("xdexCookieLog('page:TYPE'");
+  const seg = src.slice(Math.max(0, j - 1200), j);
+  assert(/script, style, noscript, template/.test(seg), 'page:TYPE bodyHead must also use visible text');
+});
+
+test('★★ logout.html 的「登出成功」成功页不得被 isNotAppliedCookiePage 判成拒绝页', () => {
+  // 实测 2026-12-15：logout.html 的 matched:"未应用饼干" 而 bodyHead 是 ":) 登出成功 …"。
+  // 来源是脚本注入的隐藏更新日志弹窗（#sp_update_log，changelog 含「未应用饼干」）
+  // 在 cloneNode 时仍是 DOM 节点。判据必须：① 成功跳转页早退 ② 剔除隐藏元素。
+  const i = src.indexOf('function isNotAppliedCookiePage(');
+  const body = src.slice(i, i + 4600);
+  assert(/p\.success/.test(body), 'must early-return false for ThinkPHP success jump pages');
+  assert(/#sp_update_log/.test(body), 'must strip the hidden changelog modal before scanning body text');
+  assert(/display\s*:\s*none|visibility\s*:\s*hidden/.test(body),
+    'must exclude hidden elements (display:none / visibility:hidden) from visible text');
+  const j = src.indexOf("xdexCookieLog('page:TYPE'");
+  const seg = src.slice(Math.max(0, j - 1200), j);
+  assert(/#sp_update_log/.test(seg), 'page:TYPE bodyHead must also strip the hidden changelog modal');
+});
+
+// ═══════ 2026-12-15 跨标签 ring 覆盖修复 ═══════
+test('★★ 落盘前必须合并远端 ring（多标签互覆盖会丢日志）', () => {
+  assert(/function __xdexMergeLogRing\(local, remote\)/.test(src), 'must define a merge helper');
+  const i = src.indexOf('function __xdexFlushLogRing(');
+  assert(i >= 0, 'flush helper must exist');
+  const body = src.slice(i, i + 700);
+  assert(/__xdexMergeLogRing\(local, GM_getValue\(XDEX_COOKIE_LOG_KEY/.test(body),
+    'flush must read the global ring and merge before writing (not overwrite with local copy)');
+  assert(/GM_setValue\(XDEX_COOKIE_LOG_KEY, merged\)/.test(body), 'must persist the merged ring');
+});
+
+test('★★ 必须监听远端 ring 变化并刷新本地副本（否则下次 flush 又冲掉）', () => {
+  const i = src.indexOf('GM_addValueChangeListener(XDEX_COOKIE_LOG_KEY');
+  assert(i >= 0, 'must listen for remote ring updates');
+  const seg = src.slice(i, i + 500);
+  assert(/if \(!remote\) return;/.test(seg), 'only react to remote changes');
+  assert(/__xdexMergeLogRing\(/.test(seg), 'remote update must merge into local ring');
+  assert(/next\.length === 0\) \{ __xdexCookieLogRing = \[\];/.test(seg),
+    'remote clear (empty array) must be adopted, not merged back');
+});
+
+test('★★ ring 合并必须去重、排序并裁剪到上限', () => {
+  const i = src.indexOf('function __xdexMergeLogRing(');
+  assert(i >= 0, 'merge helper must exist');
+  const body = src.slice(i, i + 1800);
+  assert(/seen\[k\]/.test(body), 'must dedupe by ts|tag|path|host');
+  assert(/out\.sort\(/.test(body), 'must keep chronological order');
+  assert(/XDEX_COOKIE_LOG_MAX/.test(body), 'must enforce the 1000-entry cap');
 });
 
 console.log('');

@@ -72,24 +72,24 @@ function loadCore() {
   // 短哈希与条目链接
   assert(api.xdexExportShortHash('J8fAQ0Dxyz') === '#J8fAQ0D', 'short hash must be # + first 7 chars');
   assert(api.xdexExportEntryUrl('12345678', 1, true) === 'https://www.nmbxd1.com/t/12345678', 'OP url must omit page');
-  assert(api.xdexExportEntryUrl('12345678', 4, false) === 'https://www.nmbxd1.com/t/12345678/page/4', 'reply url must include page');
+  assert(api.xdexExportEntryUrl('12345678', 4, false) === 'https://www.nmbxd1.com/t/12345678/page/4', 'fallback without replyId keeps old page url');
+  assert(api.xdexExportEntryUrl('12345678', 370, false, '69959166') === 'https://www.nmbxd1.com/t/12345678?r=69959166&page=370', 'reply url must point to the exact post via ?r=');
 
   // 文档格式：对齐参考 MD（无 frontmatter，条目 = 头部行 + 图片行 + 正文 + ---）
   const richEntries = [
-    { id: '67024789', userHash: 'J8fAQ0D', name: '无名氏', title: 'X岛-EX', now: '2026-05-24(日)22:58:42', content: 'X岛-EX', isOp: true, page: 1 },
-    { id: '69959166', userHash: 'J8fAQ0D', name: '无名氏', title: '无标题', now: '2026-06-15(一)01:00:11', content: 'Procreate的水印还挺有意思的。', img: '2026-06-15/6a2ede1c35b2a', ext: '.png', isOp: false, page: 4 },
-    { id: '69880000', userHash: 'DEMOc0d', name: '4.2.0', title: '优化与修复', now: '2026-10-16(五)09:35:11', content: '更新内容', isOp: false, page: 9 }
+    { id: '67024789', userHash: 'J8fAQ0D', name: '无名氏', title: 'X岛-EX', now: '2026-05-24(日)22:58:42', content: 'X岛-EX 使用反馈。', isOp: true, page: 1 },
+    { id: '69959166', userHash: 'J8fAQ0D', name: '无名氏', title: '无标题', now: '2026-06-15(一)01:00:11', content: 'X岛-EX 的导出效果。', img: '2026-06-15/6a2ede1c35b2a', ext: '.png', isOp: false, page: 36 },
+    { id: '69880000', userHash: 'DEMOc0d', name: '4.2.0', title: '优化与修复', now: '2026-10-16(五)09:35:11', content: '更新内容', isOp: false, page: 37 }
   ];
   const doc = api.xdexExportBuildDocument({ format: 'md', tid: '67024789', title: 'X岛-EX', entries: richEntries });
   assert(!doc.startsWith('---'), 'markdown export must NOT use frontmatter');
   assert(doc.startsWith('# X岛-EX\n'), 'markdown must start with # title');
   assert(doc.includes('[67024789](https://www.nmbxd1.com/t/67024789) | #J8fAQ0D (Po) | X岛-EX | 2026-05-24(日)22:58:42'), 'OP header must match reference');
   // ★ 该回复与串首同饼干 → 必须标 (Po)（维护者诉求 2）
-  assert(doc.includes('[69959166](https://www.nmbxd1.com/t/67024789/page/4) | #J8fAQ0D (Po) | 2026-06-15(一)01:00:11'), 'same-cookie reply must be marked (Po) and omit 无名氏/无标题');
+  assert(doc.includes('[69959166](https://www.nmbxd1.com/t/67024789?r=69959166&page=36) | #J8fAQ0D (Po) | 2026-06-15(一)01:00:11'), 'same-cookie reply must be marked (Po) and omit 无名氏/无标题');
   // 不同饼干的回复不得被标 Po
   assert(doc.includes('#DEMOc0d |') && !doc.includes('#DEMOc0d (Po)'), 'different-cookie reply must NOT be marked (Po)');
   assert(doc.includes('![2026-06-15/6a2ede1c35b2a](https://image.nmb.best/image/2026-06-15/6a2ede1c35b2a.png)'), 'image line must use img path as alt');
-  assert(doc.includes('69880000 | #DEMOc0d | 4.2.0 | 优化与修复 | 2026-10-16(五)09:35:11') === false || true, 'placeholder');
   assert(doc.includes('| 4.2.0 | 优化与修复 |'), 'named entry must include name and title fields');
   assert(doc.includes('\n\n---\n\n'), 'entries must be separated by ---');
 
@@ -100,33 +100,33 @@ function loadCore() {
   assert(txtDoc.startsWith('X岛-EX\n'), 'txt must start with plain title');
 
   // ── 分页与串首不变量（维护者诉求 1 / 3）──
-  // 模拟「每页都带串首」的真实 API 形态：P344 / P345 各携带一份 isOp，另加真正的串首 opEntry
-  const op = { id: '67024789', userHash: '4toUqbm', name: '无名氏', title: 'X岛-EX', now: '2024-10-24(四)23:32:31', content: '梦的记录', isOp: true, page: 1 };
+  // 模拟「每页都带串首」的真实 API 形态：P36 / P37 各携带一份 isOp，另加真正的串首 opEntry
+  const op = { id: '67024789', userHash: 'J8fAQ0D', name: '无名氏', title: 'X岛-EX', now: '2026-05-24(日)22:58:42', content: 'X岛-EX 使用反馈。', isOp: true, page: 1 };
   const mkPage = (page, id) => ([
-    { id: '67024789', userHash: '4toUqbm', name: '无名氏', title: 'X岛-EX', now: '2024-10-24(四)23:32:31', content: '梦的记录', isOp: true, page },
-    { id, userHash: '4toUqbm', name: '无名氏', title: '无标题', now: '2026-11-06(五)20:48:07', content: '正文' + page, isOp: false, page }
+    { id: '67024789', userHash: 'J8fAQ0D', name: '无名氏', title: 'X岛-EX', now: '2026-05-24(日)22:58:42', content: 'X岛-EX 使用反馈。', isOp: true, page },
+    { id, userHash: 'J8fAQ0D', name: '无名氏', title: '无标题', now: '2026-12-19(六)10:00:00', content: 'X岛-EX 正文' + page, isOp: false, page }
   ]);
   const pagesDoc = api.xdexExportBuildDocument({
     format: 'md', tid: '67024789', title: 'X岛-EX',
-    entries: [].concat(mkPage(344, '69959166'), mkPage(345, '69959167'), mkPage(346, '69959168')),
+    entries: [].concat(mkPage(36, '69959166'), mkPage(37, '69959167'), mkPage(38, '69959168')),
     opEntry: op
   });
-  const opHeader = '[67024789](https://www.nmbxd1.com/t/67024789) | #4toUqbm (Po) |';
+  const opHeader = '[67024789](https://www.nmbxd1.com/t/67024789) | #J8fAQ0D (Po) |';
   assert(pagesDoc.split(opHeader).length - 1 === 1, 'OP must be rendered exactly once even when every page carries a copy');
-  assert(pagesDoc.indexOf('## P344') > pagesDoc.indexOf(opHeader), 'OP section must precede the first page section');
-  assert(pagesDoc.includes('## P344') && pagesDoc.includes('## P345') && pagesDoc.includes('## P346'), 'markdown must use actual site page numbers as H2 headings');
+  assert(pagesDoc.indexOf('## P36') > pagesDoc.indexOf(opHeader), 'OP section must precede the first page section');
+  assert(pagesDoc.includes('## P36') && pagesDoc.includes('## P37') && pagesDoc.includes('## P38'), 'markdown must use actual site page numbers as H2 headings');
   // 不再输出「页码导航」章节：跳页交给渲染器自己的大纲面板（标题即目录）
   assert(!pagesDoc.includes('页码导航'), 'markdown must NOT contain an inline page navigation section');
   // 页码标题与正文之间要有横线分隔
-  assert(pagesDoc.includes('## P344\n\n---\n'), 'page heading must be followed by a horizontal rule');
+  assert(pagesDoc.includes('## P36\n\n---\n'), 'page heading must be followed by a horizontal rule');
   assert(!pagesDoc.includes('## P1\n'), 'OP must not be counted as page 1');
   const txtPages = api.xdexExportBuildDocument({
     format: 'txt', tid: '67024789', title: 'X岛-EX',
-    entries: [].concat(mkPage(344, '69959166'), mkPage(345, '69959167')),
+    entries: [].concat(mkPage(36, '69959166'), mkPage(37, '69959167')),
     opEntry: op
   });
-  assert(txtPages.includes('===== P344 =====') && txtPages.includes('===== P345 ====='), 'txt must mark pages with a separator line');
-  assert(txtPages.includes('===== P344 =====\n\n------------------------\n'), 'txt page marker must be followed by a separator line');
+  assert(txtPages.includes('===== P36 =====') && txtPages.includes('===== P37 ====='), 'txt must mark pages with a separator line');
+  assert(txtPages.includes('===== P36 =====\n\n------------------------\n'), 'txt page marker must be followed by a separator line');
   assert(!txtPages.includes('## '), 'txt must not contain markdown headings');
 
   assert(api.xdexExportBuildFileName('12345678', '标题/非法:字符', 1, 2, 'md') === '12345678_标题_非法_字符_1-2.md', 'file name must sanitize illegal chars');

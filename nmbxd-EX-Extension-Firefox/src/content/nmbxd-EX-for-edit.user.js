@@ -1,7 +1,7 @@
 ﻿// ==UserScript==
 // @name         X岛-EX
 // @namespace    https://github.com/SayaGoodBye/nmbxd-EX
-// @version      4.6.1
+// @version      4.7.0
 // @description  X岛-EX 网页端增强，移动端般的浏览体验：快捷切换饼干-发送前二次确认 / 添加页首页码 / 关闭图片水印 / 预览真实饼干 / 隐藏无标题-无名氏-版规 / 显示外部图床 / 自动刷新饼干 toast提示 / 无缝翻页-自动翻页 / 默认原图+控件 / 新标签打开串 / 优化引用弹窗 / 拓展引用格式 / 当页回复编号 / 扩展坞增强 / 拦截回复中间页 / 颜文字拓展 / 高亮PO主 / 发串UI调整 / 『分组标记饼干』 / 『屏蔽饼干』 / 『只看饼干』 / 『屏蔽关键词』- 隐藏-折叠 / 增强X岛匿名版 / 版块页快速回复 / 展开版块页长串 / 野生搜索酱 / unvcode-零宽空格模式 / 侧边栏收起 / 图片显示模式 / 图片自动压缩-非法图像格式（无GCT）GIF重编码 / 链接自动识别 / 使用数据-设置项-导入导出-剪贴板文件 / 常用串 / 浏览历史 / 发言历史 / 移动端订阅 / 阅图模式 / WebDAV同步 / 导出串 / 导入饼干。
 // @author       XY
 // @match        https://*.nmbxd1.com/*
@@ -39,7 +39,7 @@
 // @icon         https://image.nmb.best/image/2026-06-03/6a1fcea41fad3.png
 // @icon64       https://image.nmb.best/image/2026-06-03/6a1fced8e0e64.png
 // @license      WTFPL
-// @changelog    ### 新增\n\n - 应官方对第三方服务器交互的要求，新增授权弹窗，有关功能首次使用前需确认授权\n - 版块页与时间线页面新增「加入/更新浏览历史」按钮\n - 在串内末页时接管 F5 用以检查回复更新，如需整页刷新可使用 Ctrl+F5 \n\n ### 优化\n\n - 浏览历史/发言历史/订阅页的长主串默认折叠，避免占据版面过多（来自Github @kakenhides）\n - 颜文字面板中阻止滚轮事件穿透，避免浏览颜文字时误滚后方页面\n \n### 修复\n\n - 修复导入饼干导致的「未应用饼干」问题；导入饼干现在可作为鉴权饼干使用（可访问日记版等需要应用饼干的版块）；若导入饼干实际存在于登录账号饼干列表中，则共享发送冷却\n - 修复大图加载失败后无响应的问题，现在失败后会重试两次，均失败则回退到缩略图\n - 修复引用浮窗在展开变长后，拖拽条位置不正确的问题\n - 修复颜文字使用次数统计在开启 WebDAV 同步时发生倍增的问题\n - 修复在加载原图完成后激活图片容器时仍是缩略图大小的问题\n - 修复在浏览器占位图加载之后才成功加载出的图像保持占位图大小的问题
+// @changelog    ### 新增\n\n - 新增“向上翻页”\n\n ### 优化\n\n - 非颜文字编辑状态下也能添加颜文字\n - 通过“图片右键菜单”复制的富文本格式动态图像现在可以在输入框中粘贴，自动转为图像附件；同时不再把图像路径/链接粘贴入正文中\n\n### 修复\n\n - 修复部分饼干无法鉴权与回复的「未应用饼干」问题\n - 修复无缝翻页后新页面无法显示相对时间的问题
 // @note         特别感谢：icon由9HrD12x设计并绘制 >>No.68765505
 // @note         致谢：切饼代码移植自[XD-Enhance](https://greasyfork.org/zh-CN/scripts/438164-xd-enhance)
 // @note         致谢：外部图床代码二改自[显示x岛图片链接指向的图片](https://greasyfork.org/zh-CN/scripts/546024-%E6%98%BE%E7%A4%BAx%E5%B2%9B%E5%9B%BE%E7%89%87%E9%93%BE%E6%8E%A5%E6%8C%87%E5%90%91%E7%9A%84%E5%9B%BE%E7%89%87)
@@ -1171,6 +1171,7 @@ function xdexEarlyDarkEnabled() {
       interceptReplyFormAutoCompress: true,
       enableSeamlessPaging: true,
       enableAutoSeamlessPaging: true,
+      enableUpwardSeamlessPaging: false,       // 串内向上无缝翻页（手动按钮）
       enableHDImageAndLayoutFix: true,               // 启用高清图片链接
       enableLinkBlank: true, // 串页新标签打开
       enableAutoUrlLinkify: true,
@@ -1410,6 +1411,14 @@ function xdexEarlyDarkEnabled() {
           if (this.state.timeDisplayMode !== 'exact') this.state.timeDisplayMode = 'relative';
           this.syncInputs();
           this.syncAuxiliaryControls();
+          // 向上翻页开关跨页同步：其它标签页改动后本页立即增删按钮
+          try {
+            const prevUp = ov && ov.enableUpwardSeamlessPaging;
+            const nextUp = nv && nv.enableUpwardSeamlessPaging;
+            if (prevUp !== nextUp && window.SeamlessPaging && typeof window.SeamlessPaging.setUpwardEnabled === 'function') {
+              window.SeamlessPaging.setUpwardEnabled(!!nextUp);
+            }
+          } catch (e) {}
           // 排序方式跨页同步：其他页面切换排序后，本页已打开（或已渲染）的颜文字面板立即重排
           try {
             const prevSort = ov && ov.kaomojiSort;
@@ -2283,7 +2292,7 @@ function xdexEarlyDarkEnabled() {
                 <div style="${checkboxItemStyle}"><input type="checkbox" id="sp_hideEmptyTitleEmail" class="xdex-switch" role="switch"><label for="sp_hideEmptyTitleEmail"> 隐藏无标题/无名氏/版规</label></div>
                 <div style="${checkboxItemStyle}"><input type="checkbox" id="sp_enableExternalImagePreview" class="xdex-switch" role="switch"><label for="sp_enableExternalImagePreview"> 显示外部图床</label></div>
                 <div style="${checkboxRowStyle}"><input type="checkbox" id="sp_enableAutoCookieRefresh" class="xdex-switch" role="switch"><label for="sp_enableAutoCookieRefresh"> 自动刷新饼干</label><input type="checkbox" id="sp_enableAutoCookieRefreshToast" class="xdex-switch" role="switch"><label for="sp_enableAutoCookieRefreshToast"> toast提示</label></div>
-                <div style="${checkboxRowStyle}"><input type="checkbox" id="sp_enableSeamlessPaging" class="xdex-switch" role="switch"><label for="sp_enableSeamlessPaging"> 无缝翻页</label><input type="checkbox" id="sp_enableAutoSeamlessPaging" class="xdex-switch" role="switch" checked><label for="sp_enableAutoSeamlessPaging"> 自动翻页</label></div>
+                <div style="${checkboxRowStyle}"><input type="checkbox" id="sp_enableSeamlessPaging" class="xdex-switch" role="switch"><label for="sp_enableSeamlessPaging"> 无缝翻页</label><input type="checkbox" id="sp_enableAutoSeamlessPaging" class="xdex-switch" role="switch" checked><label for="sp_enableAutoSeamlessPaging"> 自动</label><input type="checkbox" id="sp_enableUpwardSeamlessPaging" class="xdex-switch" role="switch"><label for="sp_enableUpwardSeamlessPaging"> 向上</label></div>
                 <div style="${checkboxItemStyle}"><input type="checkbox" id="sp_enableHDImageAndLayoutFix" class="xdex-switch" role="switch"><label for="sp_enableHDImageAndLayoutFix"> 图片控件-布局调整</label></div>
                 <div style="${checkboxItemStyle}"><input type="checkbox" id="sp_enableLinkBlank" class="xdex-switch" role="switch"><label for="sp_enableLinkBlank"> 新标签打开串</label></div>
                 <div style="${checkboxItemStyle}"><input type="checkbox" id="sp_enableAutoUrlLinkify" class="xdex-switch" role="switch"><label for="sp_enableAutoUrlLinkify"> 自动识别链接</label></div>
@@ -2816,13 +2825,24 @@ function xdexEarlyDarkEnabled() {
         window.__xdexSettingSaveWarned = true;
         console.warn('[X岛-EX] 设置写入失败，刷新后该设置可能丢失（' + where + '）', e);
       };
-      const saveReloadRequiredSettingsImmediately = () => {
+      // 取面板行的文案，用于把“设置已保存”改成描述具体动作的提示
+      const settingRowLabel = (el) => {
+        try {
+          const raw = $(el).closest('label').text() || '';
+          return raw.replace(/\s+/g, ' ').trim();
+        } catch (e) { return ''; }
+      };
+      const saveReloadRequiredSettingsImmediately = (evt) => {
         collectReloadRequiredSettingsFromPanel();
         try {
           GM_setValue(this.key, this.state);
           // 深色模式等即时生效项：保存后立即同步主题（无需刷新页面）
           if (typeof window.__xdexSyncDarkReaderTheme === 'function') window.__xdexSyncDarkReaderTheme();
-          toast('设置已保存，刷新后生效', 900, { queue: false, key: 'settings-saved' });
+          const el = evt && evt.target;
+          const name = el ? settingRowLabel(el) : '';
+          const isCheck = el && el.type === 'checkbox';
+          const action = isCheck ? ($(el).is(':checked') ? '已开启' : '已关闭') : '已保存';
+          toast((name ? '「' + name + '」' : '设置') + action + '，刷新后生效', 1200, { queue: false, key: 'settings-saved' });
         } catch (e) { warnSettingSaveFailed('需刷新项即时保存', e); }
       };
       const reloadRequiredSettingSelector = reloadRequiredSettingKeys.map(k => '#sp_' + k).join(',');
@@ -2935,6 +2955,14 @@ function xdexEarlyDarkEnabled() {
         this.state.enableSeamlessPaging = checked;
         try { GM_setValue(this.key, this.state); } catch (e) { warnSettingSaveFailed('无缝翻页', e); }
         toast('无缝翻页' + (checked ? '已开启（下一页按钮即时生效）' : '已关闭（触底观察器保留至刷新）'), 1400, { queue: false, key: 'immediate-toggle' });
+      });
+      // 向上翻页：即时增删按钮与哨兵，并广播到其它标签页
+      $('#sp_enableUpwardSeamlessPaging').off('change.xdexImmediateToggle').on('change.xdexImmediateToggle', () => {
+        const checked = $('#sp_enableUpwardSeamlessPaging').is(':checked');
+        this.state.enableUpwardSeamlessPaging = checked;
+        try { GM_setValue(this.key, this.state); } catch (e) { warnSettingSaveFailed('向上翻页', e); }
+        try { if (window.SeamlessPaging && typeof window.SeamlessPaging.setUpwardEnabled === 'function') window.SeamlessPaging.setUpwardEnabled(checked); } catch (e) {}
+        toast('向上翻页' + (checked ? '已开启' : '已关闭'), 1200, { queue: false, key: 'immediate-toggle' });
       });
       // 深色开关：切换时先加页面过渡类保证平滑，样式由 syncInputs/save 回调接管
       $('#sp_enableCustomDarkTheme')
@@ -3785,7 +3813,8 @@ $('#favorite-thread-inputs-container').off('click', '.favorite-thread-delete').o
         'enableAutoCookieRefresh', 'enableAutoCookieRefreshToast',
         'interceptReplyFormUnvcode', 'interceptReplyFormU200B',
         'interceptReplyFormAutoCompress', 'enableSeamlessPaging',
-        'enableAutoSeamlessPaging', 'enableHDImageAndLayoutFix',
+        'enableAutoSeamlessPaging', 'enableUpwardSeamlessPaging',
+        'enableHDImageAndLayoutFix',
         'enableLinkBlank', 'enableAutoUrlLinkify', 'enableQuotePreview',
         'enableUpdateCheck', 'enableImageContextMenu', 'enableQuickAddPostHistory', 'enableImageHideMode',
         'applyImageHideMode', 'imageViewerSeparators', 'enableDraft', 'timeDisplayMode',
@@ -5071,6 +5100,7 @@ $('#favorite-thread-inputs-container').off('click', '.favorite-thread-delete').o
         sp_enableAutoCookieRefreshToast: '自动刷新时显示toast提示，触发频率较高，建议关闭',
         sp_enableSeamlessPaging: '阅读到页面底部时无缝加载下一页并为新页首添加页码提示',
         sp_enableAutoSeamlessPaging: '滚动到页面底部后自动触发无缝翻页，关闭则可使用按钮手动无缝翻页',
+        sp_enableUpwardSeamlessPaging: '串内页在回复区顶部提供“加载上一页”按钮；开启后即时生效，无需刷新页面',
         sp_enableHDImageAndLayoutFix: 'X岛-揭示板的增强型体验:默认加载原图而非缩略图，并为所有图片添加X岛自带图片控件；调整布局，防止文字与图片溢出',
         sp_enableImageContextMenu: 'userscript模式：为图片/动图启用自定义右键菜单，关闭后保留浏览器原生图片右键菜单，复制图片过程中需要浏览器窗口在前台。\nextension模式：在浏览器右键菜单中添加“X岛-EX：复制GIF/APNG”按钮，仅用于复制GIF/APNG，在复制GIF/APNG过程中焦点可不在前台',
         sp_enableQuickAddPostHistory: 'userscript模式：右键串链接时，脚本自建菜单首项为“添加到发言历史”，可直接把该串/回复加入发言历史，无需先复制链接再手动添加。\nextension模式：在浏览器右键菜单中添加“X岛-EX：添加到发言历史”。仅在右键 /t/串号 链接时出现，默认开启、即时生效',
@@ -5254,6 +5284,7 @@ $('#favorite-thread-inputs-container').off('click', '.favorite-thread-delete').o
         'interceptReplyFormAutoCompress',
         'enableSeamlessPaging',
         'enableAutoSeamlessPaging',
+        'enableUpwardSeamlessPaging',
         'enableHDImageAndLayoutFix',
         'enableImageContextMenu',
         'enableQuickAddPostHistory',
@@ -7562,7 +7593,7 @@ function xdexDbgJarBrief(cookies, refValue) {
       const hm = xdexDbgCookieHostMatch(c.domain, pageHost);
       const val = String(c.value || '');
       return {
-        v: val.slice(0, 6) + '..' + val.slice(-4),
+        v: val.slice(0, 16) + '..' + val.slice(-4),
         len: val.length,
         d: c.domain || '(host-only)',
         p: c.path,
@@ -7620,7 +7651,7 @@ async function withJarSwappedUserhash(cookieValue, task, url) {
   xdexDbg('jar:IN', {
     api: getJarCookieApi(),
     pageHost: location.hostname,
-    want: String(cookieValue || '').slice(0, 6) + '..' + String(cookieValue || '').slice(-4),
+    want: String(cookieValue || '').slice(0, 16) + '..' + String(cookieValue || '').slice(-4),
     wantLen: String(cookieValue || '').length,
     before: xdexDbgJarBrief(targets, cookieValue),
     allVariants: _allIn,
@@ -7924,6 +7955,21 @@ async function alignSessionToCookie(cookieValue) {
     };
     // 记录"会话已被对齐到该值"（供发送/交还判断，不依赖 cookie 是否 httpOnly）
     if (result.ok) sessionAlignedValue = value;
+    // ★ 持久化结果（旧实现只有 console.log，跳转即丢；cookie:WRITE 在 jar 路径也不会触发）
+    try {
+      xdexCookieLog('align-session:RESULT', {
+        via: result.via || 'jar',
+        ok: result.ok,
+        valueFp: xdexCookieFp(value),
+        count: result.count,
+        hitDomain: result.hitDomain,
+        templateDomain: result.templateDomain,
+        removed: result.removed,
+        rounds: rounds,
+        domains: domainReport,
+        snapshotDomains: (snapshot && snapshot.domains) ? snapshot.domains.length : 0
+      });
+    } catch (e) {}
     try {
       console.log('[xdex] ★ 会话对齐到所选饼干 → ' + (result.ok ? '成功' : '异常') +
         ' ｜ 探针=' + domainReport.map(d => d.host + ':' + (d.count < 0 ? 'read-fail' : d.count) + (d.valuesOk ? '✓' : '✗')).join(' ') +
@@ -7934,6 +7980,7 @@ async function alignSessionToCookie(cookieValue) {
     return result;
   } catch (err) {
     try { console.warn('[xdex] 会话对齐失败：', err && err.message ? err.message : err); } catch (e) {}
+    try { xdexCookieLog('align-session:RESULT', { via: 'jar', ok: false, reason: 'error', error: err && err.message ? String(err.message).slice(0, 80) : String(err).slice(0, 80) }); } catch (e) {}
     return { ok: false, reason: 'error', error: err && err.message ? err.message : String(err) };
   }
   };
@@ -7969,6 +8016,19 @@ function alignSessionToCookieViaDocument(cookieValue) {
   const valueMatches = values.length === 1 && String(values[0]) === String(value);
   if (valueMatches) sessionAlignedValue = value;
   const hitDomain = usingDomainScope ? scopes.apex : '(host-only)';
+  // ★ 持久化结果（同上：脚本端只有 console.log，跳转即丢）
+  try {
+    xdexCookieLog('align-session:RESULT', {
+      via: 'document',
+      ok: valueMatches,
+      valueFp: xdexCookieFp(value),
+      count: values.length,
+      hitDomain: hitDomain,
+      templateDomain: hitDomain,
+      removed: 0,
+      rounds: 1
+    });
+  } catch (e) {}
   try {
     console.log('[xdex] ★ 会话对齐到所选饼干（document.cookie）→ ' + (valueMatches ? '成功' : '异常') +
       ' ｜ 现有枚数=' + values.length + ' ｜ 写入作用域=' + hitDomain);
@@ -8030,20 +8090,30 @@ const XDEX_COOKIE_LOG_PREFIX = '[xdex-cookie]';   // 供测试断言前缀存在
 //   ④ 控制台命令 window.__xdexCookieLog() 导出；__xdexCookieLogClear() 清空。
 const XDEX_COOKIE_LOG_KEY = 'xdex-cookie-log-ring';
 const XDEX_COOKIE_LOG_MAX = 1000;
-// 持久化开关：默认开启（排查期）。关闭后不再写盘、且立即清空已存日志，
-// 状态本身也存 GM 存储 —— 否则刷新页面又会重新开始记录。
-// 用 __xdexCookieLogDisable() / __xdexCookieLogEnable() 控制。
+// 持久化开关：默认**关闭**（排查期结束）。关闭后不再写盘，并会清空已存日志。
+// 状态存 GM 存储；需要再次排查时用 __xdexCookieLogEnable() 打开。
 const XDEX_COOKIE_LOG_ENABLED_KEY = 'xdex-cjznkx-log-on';
 let __xdexCookieLogRing = null;
 let __xdexCookieLogEnabledCache = null;
 function __xdexCookieLogEnabled() {
   if (__xdexCookieLogEnabledCache !== null) return __xdexCookieLogEnabledCache;
   try {
-    const v = GM_getValue(XDEX_COOKIE_LOG_ENABLED_KEY, true);
-    __xdexCookieLogEnabledCache = v !== false;
-  } catch (e) { __xdexCookieLogEnabledCache = true; }
+    const v = GM_getValue(XDEX_COOKIE_LOG_ENABLED_KEY, false);
+    __xdexCookieLogEnabledCache = v === true;
+  } catch (e) { __xdexCookieLogEnabledCache = false; }
   return __xdexCookieLogEnabledCache;
 }
+// 启动时自动清理一次：把旧版本留下的持久日志清掉（只清一次，由标记键控制，
+// 避免每次刷新都写 GM 存储）。
+const XDEX_COOKIE_LOG_PURGED_KEY = 'xdex-cookie-log-purged';
+try {
+  if (GM_getValue(XDEX_COOKIE_LOG_ENABLED_KEY, false) !== true) {
+    if (GM_getValue(XDEX_COOKIE_LOG_PURGED_KEY, false) !== true) {
+      try { GM_setValue(XDEX_COOKIE_LOG_KEY, []); } catch (e) {}
+      try { GM_setValue(XDEX_COOKIE_LOG_PURGED_KEY, true); } catch (e) {}
+    }
+  }
+} catch (e) {}
 function __xdexGetLogRing() {
   if (__xdexCookieLogRing) return __xdexCookieLogRing;
   try {
@@ -8052,10 +8122,63 @@ function __xdexGetLogRing() {
   } catch (e) { __xdexCookieLogRing = []; }
   return __xdexCookieLogRing;
 }
+// 跨标签共享 ring（多标签/多窗口）：
+//   GM 存储是全局的，但每个标签页各有一份内存 ring；旧实现每次写入都
+//   `GM_setValue(KEY, 本地ring)` 整份覆盖 → 其他标签页的日志被直接冲掉
+//   （实测 2026-12-15：导出 105 条，存储只剩 53 条且 path 互不相同）。
+//   现在落盘前从 GM 读回最新 ring 并合并（按 ts+tag+path 去重），保证任何
+//   标签页写入都不会丢失其它标签页的日志。
+function __xdexMergeLogRing(local, remote) {
+  const out = [];
+  const seen = Object.create(null); // key -> [entry, ...]
+  const push = (x) => {
+    if (!x || typeof x !== 'object') return;
+    // 常规路径只用轻量键（ts|tag|path|host）判重，不序列化整条；
+    // 键碰撞时才逐条比内容，避免同毫秒内两条不同事件被误删。
+    const k = String(x.ts || '') + '|' + String(x.tag || '') + '|' + String(x.path || '') + '|' + String(x.host || '');
+    const bucket = seen[k];
+    if (!bucket) { seen[k] = [x]; out.push(x); return; }
+    let sig = null;
+    try { sig = JSON.stringify(x); } catch (e) {}
+    for (let i = 0; i < bucket.length; i++) {
+      try { if (JSON.stringify(bucket[i]) === sig) return; } catch (e) {}
+    }
+    bucket.push(x);
+    out.push(x);
+  };
+  // 远端优先（它包含其它标签页已落盘的全部条目），本地条目按时间合并进来
+  (Array.isArray(remote) ? remote : []).forEach(push);
+  (Array.isArray(local) ? local : []).forEach(push);
+  out.sort((a, b) => (Number(a.ts) || 0) - (Number(b.ts) || 0));
+  if (out.length > XDEX_COOKIE_LOG_MAX) out.splice(0, out.length - XDEX_COOKIE_LOG_MAX);
+  return out;
+}
+// 远端（其他标签页/进程）写入 ring 时刷新本地内存副本：
+//   否则本页下次 flush 会用旧副本把别人刚写的条目冲掉。
+//   只监听 remote=true；本地写入已经在内存里，不需要重读。
+//   ⚠ 远端清空（清空指令 → 空数组）必须**直接采纳**，不能合并：
+//     合并会把本页旧副本又写回去，等于清空失败。
+try {
+  if (typeof GM_addValueChangeListener === 'function') {
+    GM_addValueChangeListener(XDEX_COOKIE_LOG_KEY, (_key, _old, next, remote) => {
+      try {
+        if (!remote) return;
+        if (!Array.isArray(next)) return;
+        if (next.length === 0) { __xdexCookieLogRing = []; return; }
+        // 合并而不是覆盖：本页可能刚 push 了还没落盘的条目
+        __xdexCookieLogRing = __xdexMergeLogRing(__xdexCookieLogRing || [], next);
+      } catch (e) {}
+    });
+  }
+} catch (e) {}
 function __xdexFlushLogRing() {
   try {
     if (!__xdexCookieLogEnabled()) return;
-    GM_setValue(XDEX_COOKIE_LOG_KEY, __xdexGetLogRing());
+    const local = __xdexGetLogRing();
+    // 落盘前读回远端最新值并合并：防止用本页旧副本覆盖掉其它标签页刚写的日志
+    const merged = __xdexMergeLogRing(local, GM_getValue(XDEX_COOKIE_LOG_KEY, []));
+    __xdexCookieLogRing = merged;
+    GM_setValue(XDEX_COOKIE_LOG_KEY, merged);
   } catch (e) {}
 }
 function __xdexPersistCookieLog(tag, payload) {
@@ -8095,9 +8218,17 @@ try {
     dump: function (asText) {
       const ring = __xdexGetLogRing();
       const lines = ring.map((x) => '[xdex-cookie] ' + x.tag + ' ' + JSON.stringify(x));
-      const out = asText === false ? ring : lines.join('\n');
-      try { console.log(out); } catch (e) {}
-      return out;
+      // 数组模式（供 copy(__xdexCookieLog(false)) 使用）直接返回，不打印。
+      if (asText === false) return ring;
+      // ⚠ 文本模式必须**逐条** console.log（每条一行单行 JSON），不能拼成一个字符串一次性输出：
+      //   DevTools 导出日志时单条消息会截断在 5000 字符 —— 实测 2026-12-15：105 条拼成
+      //   一个字符串后导出文件只剩前 8 条（第 14 行正好断在 5000 字符处）。
+      //   每条独立一条消息，任何一条都在 5000 字符以内，导出不再丢失。
+      // 也不得 return 全文：DevTools 会回显返回值导致整批日志重复两份（实测 2026-12）。
+      try {
+        for (let i = 0; i < lines.length; i++) console.log(lines[i]);
+      } catch (e) {}
+      return '[xdex-cookie] ' + ring.length + ' entries';
     },
     clear: function () {
       __xdexCookieLogRing = [];
@@ -8174,24 +8305,92 @@ function xdexCookieLog(tag, data) {
       host: location.hostname,
       path: (location.pathname + location.search).slice(0, 80)
     }, data || {});
-    // ★ 两种形态同时输出，各有不可替代的用途：
-    //   ① 单行字符串（含 JSON）——**导出/复制**后仍可读。
-    //      浏览器导出控制台日志时，作为独立参数传入的对象会被折叠成 "Object"，
-    //      字段值全部丢失（实测：7 条 [xdex-cookie] 导出后只剩 "Object"，完全无法诊断）。
-    //      单行字符串则被完整保留，用户 Ctrl+A 复制即可。
-    //   ② 第二参数的对象——控制台里可点击展开，便于即时查看，不受导出丢失影响。
-    // 两次输出共用同一个 payload，不会让内容不一致。
+    // ★ 只输出一条**单行 JSON 字符串**（不再额外打印可展开对象）。
+    //   原因（实测 2026-12 用户日志）：第二条 `console.log(前缀, payload)` 在浏览器导出
+    //   控制台日志时会被折叠成 `{t: '03:36:22.101', host: 'www.nmbxd1.com', …}`，
+    //   既不是可解析的 JSON，又和前一行的完整 JSON 重复，导出后形成大量噪声行。
+    //   单行字符串在导出/复制后仍完整可读，已是唯一需要的形态。
     let json = '';
     try { json = JSON.stringify(payload); } catch (e) { json = '(unserializable)'; }
     console.log('[xdex-cookie] ' + tag + ' ' + json);
-    console.log('[xdex-cookie] ' + tag, payload);
     // 全部同步落盘（用户要求）：跳转/刷新后仍可由 __xdexCookieLog() 导出
     __xdexPersistCookieLog(tag, payload);
   } catch (e) {}
 }
-// userhash 指纹：{ len, sha8, head8, tail4 }。null/空值返回 null，便于区分"没有"与"有值"。
 // sha8 用同步的简易哈希（djb2 变体）——**不能用 crypto.subtle**（异步，日志会乱序）。
-// 它只用于"两次日志是否是同一值"的自比对，不承担密码学用途。
+// userhash 指纹：{ len, sha8, head8, head16, tail4 }。null/空值返回 null，便于区分"没有"与"有值"。
+// head16：用于对照不同环节（导出页解析值 / 页面会话 / switchTo 前后 / jar）的原值前 16 位，
+//   足以识别 `+` 与 `%2B` 之类的转义差异，同时不导出完整 userhash 明文。
+//   长度 ≤ 20 的值只给 head8，避免短值被 head16 整体泄露。
+// 站点导出页（二维码文本 JSON）里的 userhash 会把「空格字节」写成 "+"（表单编码），
+// 而服务器实际下发到会话 cookie 的是 "%20"：两者语义相同、字符串不同（长度差 2）。
+// 若不归一化：① P0 对齐每页都判 sessionVsWant=false → 反复 switchTo；
+//             ② 若按导出页原样发送，服务端会判为「未应用饼干」。
+// 以服务器会话的表示（"%20"）为准。只作用于「站点导出值」，自定义饼干的值原样使用。
+function xdexNormalizeSiteUserhashValue(value) {
+  const s = String(value == null ? '' : value);
+  if (s.indexOf('+') === -1 && s.indexOf('%') === -1) return s;
+  // ① 服务器会话把空格写成 "%20"，导出页写成 "+"；
+  // ② RFC 3986 非保留字符（字母/数字/- . _ ~）的百分号编码，服务器会还原成字面
+  //    （如 "%7E" → "~"）；其余 %XX 统一大写十六进制，避免大小写差异。
+  return s
+    .replace(/\+/g, '%20')
+    .replace(/%([0-9A-Fa-f]{2})/g, function (m, h) {
+      const c = parseInt(h, 16);
+      const unreserved =
+        (c >= 0x30 && c <= 0x39) || // 0-9
+        (c >= 0x41 && c <= 0x5A) || // A-Z
+        (c >= 0x61 && c <= 0x7A) || // a-z
+        c === 0x2D || c === 0x2E || c === 0x5F || c === 0x7E; // - . _ ~
+      return unreserved ? String.fromCharCode(c) : '%' + h.toUpperCase();
+    });
+}
+// 「语义相等」判据：字符串完全一致，或归一化后一致（+ 与 %20）。
+// 用于对齐判定与 switchTo 回验，避免表示差异导致无限重切。
+function xdexUserhashEquivalent(a, b) {
+  const an = a === null || a === undefined;
+  const bn = b === null || b === undefined;
+  if (an || bn) return an && bn;
+  const x = String(a), y = String(b);
+  return x === y || xdexNormalizeSiteUserhashValue(x) === xdexNormalizeSiteUserhashValue(y);
+}
+// 比较探针：区分「原值相等」「归一化后才相等」以及 "+" 出现次数，供 uh:COMPAT 记录。
+function xdexUserhashCompatProbe(raw, want) {
+  const a = raw === null || raw === undefined ? null : String(raw);
+  const b = want === null || want === undefined ? null : String(want);
+  const plusA = a ? (a.match(/\+/g) || []).length : 0;
+  const plusB = b ? (b.match(/\+/g) || []).length : 0;
+  const strict = a === b;
+  const equal = strict || xdexUserhashEquivalent(a, b);
+  return {
+    strict: strict,
+    equal: equal,
+    rescued: !strict && equal,
+    plusA: plusA,
+    plusB: plusB,
+    lenA: a ? a.length : 0,
+    lenB: b ? b.length : 0
+  };
+}
+// 仅在「归一化起了作用」或值里含 "+" 时记录一条 uh:COMPAT，其余情况静默。
+function xdexLogUserhashCompat(where, raw, want, extra) {
+  const p = xdexUserhashCompatProbe(raw, want);
+  if (!p.rescued && !p.plusA && !p.plusB) return;
+  try {
+    xdexCookieLog('uh:COMPAT', Object.assign({
+      where: where,
+      strict: p.strict,
+      equal: p.equal,
+      rescued: p.rescued,
+      plusA: p.plusA,
+      plusB: p.plusB,
+      lenA: p.lenA,
+      lenB: p.lenB,
+      raw: xdexCookieFp(raw),
+      want: xdexCookieFp(want)
+    }, extra || {}));
+  } catch (e) {}
+}
 function xdexCookieFp(value) {
   try {
     if (value === null || value === undefined) return null;
@@ -8208,6 +8407,7 @@ function xdexCookieFp(value) {
       len: s.length,
       sha8: sha8,
       head8: s.slice(0, 8),
+      head16: s.length > 20 ? s.slice(0, 16) : s.slice(0, 8),
       tail4: s.slice(-4)
     };
   } catch (e) {
@@ -8266,29 +8466,66 @@ function isNotAppliedCookiePage() {
     const errText = errNode ? String(errNode.textContent || '') : '';
     const title = String(document.title || '');
     const isJumpPage = /跳转提示/.test(title);
-    const bodyFull = String(document.body ? document.body.textContent : '').replace(/\s+/g, ' ').trim();
+    // 站点成功跳转页（ThinkPHP p.success，如 logout.html 的「:) 登出成功」）不是拒绝页。
+    // 必须在标题门槛之后判：普通页面可能也有 p.success 元素。
+    if (isJumpPage && !errNode && document.querySelector('p.success')) return false;
+    const bodyFullRaw = String(document.body ? document.body.textContent : '').replace(/\s+/g, ' ').trim();
+    // ⚠ 只在**可见文本**里找关键词：body.textContent 会把 <script> 内容也算进去。
+    //   实测（www.nmbxd1.com-1797305947150.log）：/Member/User/Index/logout.html 的
+    //   「登出成功」跳转页被命中并判成 kind:'not-applied'（bodyHead 是 ":) 登出成功 …"），
+    //   原因就是页面内联脚本/模板里带有关键词。克隆 body 并移除 script/style/noscript/template
+    //   后再取 textContent，只保留用户能看到的文字。
+    //   ⚠ 脚本自己注入的隐藏「更新日志」弹窗（#sp_update_log，changelog 含「未应用饼干」）
+    //   同样是真实 DOM 节点：实测 2026-12-15 logout.html 仍被它命中（matched:"未应用饼干"
+    //   而 bodyHead 是登出成功）。因此还要剔除 hidden / display:none / visibility:hidden。
+    let bodyFull = bodyFullRaw;
+    try {
+      const clone = document.body ? document.body.cloneNode(true) : null;
+      if (clone && clone.querySelectorAll) {
+        Array.prototype.forEach.call(
+          clone.querySelectorAll('script, style, noscript, template, #sp_update_log, [hidden]'),
+          function (n) { try { if (n && n.parentNode) n.parentNode.removeChild(n); } catch (e) {} }
+        );
+        Array.prototype.forEach.call(clone.querySelectorAll('[style]'), function (n) {
+          try {
+            const st = String(n.getAttribute('style') || '');
+            if (/display\s*:\s*none|visibility\s*:\s*hidden/i.test(st)) {
+              if (n && n.parentNode) n.parentNode.removeChild(n);
+            }
+          } catch (e) {}
+        });
+        bodyFull = String(clone.textContent || '').replace(/\s+/g, ' ').trim();
+      }
+    } catch (e) {}
     // 站点未登录/拒签页确切的提示语（实测 www.nmbxd1.com-1796974820855.log）：
     //   ":( 必须登入领取饼干后才可以访问 页面自动 跳转 等待时间： 3"
     // 用完整句子而非关键词，避免再被侧边栏文案撞上。
     const LOGIN_WALL_SENTENCE = '必须登入领取饼干后才可以访问';
     const NOT_APPLIED_SENTENCE = '未应用饼干';
+    const NOT_APPLIED_SENTENCE_2 = '用户中心应用饼干';
     const hitByError = isJumpPage && (errText.indexOf(LOGIN_WALL_SENTENCE) !== -1 ||
                                       errText.indexOf(NOT_APPLIED_SENTENCE) !== -1 ||
-                                      errText.indexOf('用户中心应用饼干') !== -1);
+                                      errText.indexOf(NOT_APPLIED_SENTENCE_2) !== -1);
     let hitByBody = false;
     if (!hitByError && isJumpPage) {
       hitByBody = bodyFull.indexOf(LOGIN_WALL_SENTENCE) !== -1 ||
                   bodyFull.indexOf(NOT_APPLIED_SENTENCE) !== -1 ||
-                  bodyFull.indexOf('用户中心应用饼干') !== -1;
+                  bodyFull.indexOf(NOT_APPLIED_SENTENCE_2) !== -1;
     }
     if (hitByError || hitByBody) {
       // bodyHead 从 200 → 80 字符：
       //   实测浏览器导出控制台日志时**单条会被截断**（www.nmbxd1.com-1796974820855.log 里
       //   第三条 notApplied:CHECK 的 bodyHead 值中途截断，导致整行 JSON 无法解析）。
       //   前 80 字已足够辨认页面类型（站点提示语就在最前面）。
+      // matched：记录到底哪个短语命中的（便于判断误报来源）。
+      const _hitText = hitByError ? errText : bodyFull;
+      const _matched = (_hitText.indexOf(LOGIN_WALL_SENTENCE) !== -1) ? LOGIN_WALL_SENTENCE
+        : (_hitText.indexOf(NOT_APPLIED_SENTENCE) !== -1) ? NOT_APPLIED_SENTENCE
+        : (_hitText.indexOf(NOT_APPLIED_SENTENCE_2) !== -1) ? NOT_APPLIED_SENTENCE_2 : '';
       xdexCookieLog('notApplied:CHECK', {
         hit: true,
         by: hitByError ? 'p.error' : 'body',
+        matched: _matched,
         errText: errText.slice(0, 80),
         bodyHead: bodyFull.slice(0, 80),
         title: title.slice(0, 40),
@@ -8353,8 +8590,8 @@ function ensureSiteCookieSessionOnLoad() {
       // 异步的 export/verdict/switch 有可能来不及执行，日志会在此后中断。
       // 记下"本应出现什么"，就能从日志判断是"中断了"还是"逻辑没走到"。
       expect: [
-        'export:FETCH', 'export:PARSE', 'align:VERDICT',
-        'switch_cookie:IN', 'cookie:WRITE', 'align:AFTER'
+        'export:FETCH', 'export:PARSE', 'align:VERDICT', 'align:skip',
+        'switch_cookie:IN', 'switchTo:RESP', 'switch:STATE', 'align:AFTER'
       ]
     });
     // 读不到（HttpOnly / 跨容器写入）：**不做判断也不切换**。
@@ -8370,7 +8607,8 @@ function ensureSiteCookieSessionOnLoad() {
         xdexCookieLog('align:skip', { why: 'export-empty', id: id, sessionUh: rawFp });
         return null;
       }
-      const equal = String(raw) === String(want);
+      const equal = xdexUserhashEquivalent(raw, want);
+      xdexLogUserhashCompat('align:VERDICT', raw, want, { id: id });
       xdexCookieLog('align:VERDICT', {
         id: id,
         equal: equal,
@@ -8386,7 +8624,8 @@ function ensureSiteCookieSessionOnLoad() {
       return Promise.resolve(switch_cookie(sel, { silent: true, caller: 'P0-align' })).then(() => {
         const after = readRawUserhashFromCookie();
         const afterFp = xdexCookieFp(after);
-        const ok = after !== null && String(after) === String(want);
+        const ok = after !== null && xdexUserhashEquivalent(after, want);
+        xdexLogUserhashCompat('align:AFTER', after, want, { id: id, ok: ok });
         xdexCookieLog('align:AFTER', {
           id: id,
           ok: ok,
@@ -8648,6 +8887,9 @@ async function ensureSiteCookieSession(cookie) {
 // 解析任意站点饼干的真实 userhash：读取该饼干的导出页（含二维码文本），本地解析。
 // 这样发送时不再依赖“服务器会话当前是谁”，彻底避免“界面显示 B、实际用 A 发送”。
 const siteCookieValueCache = new Map();
+// 最近一次发送瞬间的身份快照（send:PRE 的精华）。只存内存、不进 ring（正常路径静默）；
+// 发送被拒时随 send:FAIL 一起落盘，才能证明「发送那一刻会话带出去的到底是谁」。
+let lastSendIdentitySnapshot = null;
 async function fetchSiteCookieUserhashValue(cookie) {
   const id = String((cookie && cookie.id) || '').trim();
   if (!id) return '';
@@ -8674,15 +8916,20 @@ async function fetchSiteCookieUserhashValue(cookie) {
         pageHead: raw ? null : String(text || '').replace(/\s+/g, ' ').slice(0, 160)
       });
       if (raw) {
-        const candidate = extractUserhashValue(raw);
+        const rawCandidate = extractUserhashValue(raw);
+        // 表示兼容：导出页的 "+" → 服务器会话的 "%20"（详见 xdexNormalizeSiteUserhashValue）
+        const candidate = xdexNormalizeSiteUserhashValue(rawCandidate);
         const safe = isSafeUserhashForSend(candidate);
         if (safe) value = candidate;
         xdexCookieLog('export:PARSE', {
           id: id,
           uh: xdexCookieFp(candidate),
+          rawUh: xdexCookieFp(rawCandidate),
+          plusFixed: (String(rawCandidate).match(/\+/g) || []).length,
           safeForSend: safe,
           accepted: !!value
         });
+        xdexLogUserhashCompat('export:PARSE', rawCandidate, candidate, { id: id });
       }
     } else {
       xdexCookieLog('export:FETCH', { id: id, status: res.status, len: -1, hasImg: false, httpFail: true });
@@ -8803,10 +9050,26 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
       docValue: (() => {
         try {
           const m = String(document.cookie || '').match(/(?:^|;\s*)userhash=([^;]*)/);
-          return m ? m[1].slice(0, 6) + '..' + m[1].slice(-4) : null;
+          return m ? m[1].slice(0, 16) + '..' + m[1].slice(-4) : null;
         } catch (e) { return null; }
       })()
     });
+    // 同一快照存内存：发送被拒时随 send:FAIL 落盘（正常路径不写 ring，保持静默）
+    try {
+      lastSendIdentitySnapshot = {
+        runtime: runtime && runtime.kind,
+        source: customSelected ? 'custom' : 'site-export',
+        selected: xdexDbgCookieTag(selectedCookie),
+        docUH: _docUH,
+        docValue: (function () {
+          try {
+            const m = String(document.cookie || '').match(/(?:^|;\s*)userhash=([^;]*)/);
+            return m ? m[1].slice(0, 16) + '..' + m[1].slice(-4) : null;
+          } catch (e) { return null; }
+        })(),
+        jarUserhash: _jarNow
+      };
+    } catch (e) {}
     // ★ 一句话结论：发送瞬间，会话会带出去的那枚 userhash 是否就是我们所选的身份
     try {
       const _want = String(cookieValue || '');
@@ -9670,11 +9933,123 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
         listHasIt: listHasIt
       });
     } catch (e) {}
+    // ★ 切换前/后对比日志（只读，不改行为）：
+    //   一次切换跨两条 switch:STATE（phase=before / after），凭 id+ts 关联：
+    //     · switcher.*  = 下拉框 #cookie-dropdown 当前显示（用户看到的）
+    //     · stored.*    = GM 存储 now-cookie（脚本认为的身份）
+    //     · session.*   = document.cookie 里的 userhash（浏览器实际会带出去的）
+    //     · jar         = 容器接口的全貌（扩展/QwQNT 才有；含 HttpOnly 与 domain/path）
+    //     · want        = 本次要切到的身份
+    //   "切换器显示 A、存储 B、会话 C" 三者不一致 → 一眼可见。
+    //   注意：docReadable=false 表示 document.cookie 里读不到（可能 HttpOnly），
+    //   不能据此断定"会话没变"，此时以 jar 的 hit 项为准。
+    // ★ 切换器快照：同时给「原始 value」（下拉框 option 的 value：站点=id / 自定义=custom:<name>）
+    //   与「统一 tag」（xdexDbgCookieTag 口径，可直接和 want/stored 对比）。
+    //   shownText 是用户看到的文本（含缩写与日期），用来和 stored/want 的 name 对照。
+    const _switcherSnap = function () {
+      try {
+        const $dd = $('#cookie-dropdown');
+        const shown = ($dd.length ? $dd.val() : null) || null;
+        const shownTxt = ($dd.length ? ($dd.find('option:selected').text() || '') : '');
+        let shownTag = null;
+        if (shown) {
+          const s = String(shown);
+          if (s.indexOf('custom:') === 0) {
+            const cn = s.slice(7);
+            const cc = { custom: true, name: cn };
+            shownTag = xdexDbgCookieTag(cc);
+          } else {
+            let list = null;
+            try { list = getCookiesList(); } catch (e) {}
+            const c = list && list[s] ? list[s] : null;
+            shownTag = c ? xdexDbgCookieTag(c) : ('site:' + s + '/?');
+          }
+        }
+        return { shown: shown, shownTag: shownTag, shownText: shownTxt.slice(0, 40) || null };
+      } catch (e) { return { shown: null, shownTag: null, shownText: null }; }
+    };
+    // ★ 异步读取 jar 后落日志（jarGetAllCookies 在扩展/QwQNT 是 async；脚本端没有该接口）
+    const _logSwitchState = async function (phase, extra) {
+      try {
+        const sw = _switcherSnap();
+        const raw = readRawUserhashFromCookie();
+        const base = {
+          phase: phase,
+          kind: isCustomCookie(cookie) ? 'custom' : 'site',
+          id: cookie.id,
+          name: abbreviateName(cookie.name || ''),
+          caller: opts.caller || (silent ? 'auto(silent-unlabeled)' : 'user'),
+          want: xdexDbgCookieTag(cookie),
+          switcher: sw,
+          stored: xdexDbgCookieTag(getCurrentCookie()),
+          session: { docReadable: raw !== null, fp: xdexCookieFp(raw), count: countUserhashCookies() },
+          // ★ 页面饼干（document.cookie）：除 userhash 外的身份相关项，判断是否被其他 cookie 干扰
+          pageCookies: (function () {
+            try {
+              const dc = String(document.cookie || '');
+              const names = [];
+              dc.split(/;\s*/).forEach(function (kv) {
+                const k = kv.split('=')[0];
+                if (k && names.indexOf(k) === -1) names.push(k);
+              });
+              return { names: names.slice(0, 20), userhashCount: (dc.match(/(?:^|;\s*)userhash=/g) || []).length, len: dc.length };
+            } catch (e) { return null; }
+          })()
+        };
+        if (typeof xdexDbgJarBrief === 'function' && typeof getJarCookieApi === 'function' && getJarCookieApi()) {
+          try { base.jar = xdexDbgJarBrief(await jarGetAllCookies(location.href), raw); }
+          catch (e) { base.jar = 'err'; }
+        }
+        // ★ effective：页面实际会带出去的 userhash（= jar 里 hit:true 那枚；无 jar 接口时退化为 document.cookie 可读值）
+        try {
+          let eff = null;
+          if (Array.isArray(base.jar)) {
+            const hits = base.jar.filter(function (x) { return x && x.hit === true; });
+            eff = hits.length ? hits.map(function (x) { return { v: x.v, d: x.d, p: x.p, len: x.len }; }) : [];
+          }
+          base.effective = { source: Array.isArray(base.jar) ? 'jar-hit' : 'document.cookie', hits: eff, docFp: xdexCookieFp(readRawUserhashFromCookie()) };
+        } catch (e) { base.effective = null; }
+        // ★ 对比结论：切换器显示 / 存储 / 实际作用 / 目标，四者是否一致（不依赖人肉读指纹）
+        try {
+          const _want = base.want;
+          const _swTag = base.switcher && base.switcher.shownTag;
+          const _sto = base.stored;
+          const _docFp = base.session && base.session.fp ? base.session.fp.sha8 : null;
+          // 目标身份的真实 userhash（能拿到才比对 sessionVsWant）：
+          //   自定义饼干 → 定义值；站点饼干 → 导出页缓存（P0 对齐/发送路径已取过）。
+          let _wantRaw = '';
+          try {
+            if (isCustomCookie(cookie)) _wantRaw = String(getCustomCookieValue(cookie.name) || '');
+            else if (typeof siteCookieValueCache !== 'undefined' && siteCookieValueCache.get) {
+              _wantRaw = String(siteCookieValueCache.get(String(cookie.id)) || '');
+            }
+          } catch (e) {}
+          const _wantFp = xdexCookieFp(_wantRaw || null);
+          base.wantFp = _wantFp;
+          base.compare = {
+            switcherVsStored: (_swTag && _sto) ? (String(_swTag) === String(_sto)) : null,
+            storedVsWant: (_sto && _want) ? (String(_sto) === String(_want)) : null,
+            switcherVsWant: (_swTag && _want) ? (String(_swTag) === String(_want)) : null,
+            docReadable: !!(base.session && base.session.docReadable),
+            // ★ 会话(userhash) 是否等于目标身份 —— "切换到底成没成"的直接判据。
+            //   此前 compare 只有 UI/存储 的对比，ack-ok-but-session-unchanged 现场里
+            //   三个布尔全 true 而 session 其实没变，必须靠人肉对指纹才能发现。
+            sessionVsWant: (base.session && base.session.fp && _wantFp)
+              ? (String(base.session.fp.sha8) === String(_wantFp.sha8)) : null,
+            docFp: _docFp,
+            wantFp: _wantFp ? _wantFp.sha8 : null
+          };
+        } catch (e) { base.compare = null; }
+        xdexCookieLog('switch:STATE', Object.assign(base, extra || {}));
+      } catch (e) {}
+    };
+    _logSwitchState('before');
     // 自定义饼干：本地状态 + 把站点会话对齐到该饼干（等价原生 switchTo，且不还原）
     if (isCustomCookie(cookie)) {
       const customValue = getCustomCookieValue(cookie.name);
       if (!customValue) {
         if (!silent) toast('该自定义饼干已被删除，请重新导入', 0, { type: 'error' });
+        _logSwitchState('after', { ok: false, reason: 'custom-value-missing' });
         onFail && onFail();
         return;
       }
@@ -9708,10 +10083,22 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
               }
               // 对齐后刷新页面内所有依赖会话身份的显示（饼干预览 / 只看饼干标记等）
               try { updateCurrentCookieDisplay(getCurrentCookie()); updateDropdownUI(getCookiesList()); } catch (e) {}
-            } catch (e) {}
+              // ★ 自定义切换后的 after 快照（旧实现只在 before 记录，after 一条都没有）
+              _logSwitchState('after', {
+                ok: !!(res && res.ok),
+                via: (res && res.via) || null,
+                reason: (res && res.reason) || null
+              });
+            } catch (e) {
+              _logSwitchState('after', { ok: false, reason: 'after-throw' });
+            }
           });
+        } else {
+          _logSwitchState('after', { ok: true, via: 'none' });
         }
-      } catch (e) {}
+      } catch (e) {
+        _logSwitchState('after', { ok: false, reason: 'align-throw' });
+      }
       return;
     }
     // ★ 选择即回归焦点：不等网络往返，避免换饼期间（网络延迟时）阻塞用户输入
@@ -9730,9 +10117,81 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
     //   见"本地有记录"就直接 return，再也不会重切，会话永远建立不起来 → 每页都提示「未应用饼干」。
     //   这正好解释"只有第一枚出问题"：第一枚是唯一会被自动写进 now-cookie 的那枚。
     const switchRequest = () => new Promise((resolve, reject) => {
+      const _before = readRawUserhashFromCookie();
+      // 目标身份的真实 userhash（若已知：导出页缓存）。用于 jar[].sameAsWant 与 afterMatchesWant。
+      let _wantRaw = '';
+      try {
+        if (typeof siteCookieValueCache !== 'undefined' && siteCookieValueCache.get) {
+          _wantRaw = String(siteCookieValueCache.get(String(cookie.id)) || '');
+        }
+      } catch (e) {}
+      // ★ 手动下拉切换时 siteCookieValueCache 通常为空（此前只有 P0 对齐/发送路径才去取导出页值），
+      //   导致 switchTo:RESP 的 wantKnown:false / wantFp:null / afterMatchesWant:null、
+      //   jar[].sameAsWant 退化为拿切换后的值自比（恒 true，误导）。
+      //   这里在发起 switchTo 的同时补取导出页目标值（不阻塞切换；.done 里再 await 等它落定）。
+      const _wantPromise = (!_wantRaw && typeof fetchSiteCookieUserhashValue === 'function')
+        ? fetchSiteCookieUserhashValue(cookie).catch(() => '')
+        : Promise.resolve('');
       $.get(`${location.origin}/Member/User/Cookie/switchTo/id/${cookie.id}.html`)
-        .done((text) => {
+        .done(async (text) => {
           const res = parseThinkPhpResult(text);
+          const _after = readRawUserhashFromCookie();
+          // 补取的导出页目标值（若已有缓存则 _wantPromise 立即 resolve 空串）
+          try {
+            if (!_wantRaw) {
+              const _w = await _wantPromise;
+              if (_w) _wantRaw = String(_w);
+            }
+          } catch (e) {}
+          // ★ 持久化 switchTo 的完整结果：站点 ack 成功但会话没变，正是
+          //   「能看到鉴权版块、发帖却报未应用」的典型形态，必须能从日志区分：
+          //     ackOk=true 且 changed=false → 服务器接受了但没换会话（饼干未在用户中心应用）
+          //     ackOk=false → 服务器明确拒绝（p.error，如「饼干不存在」）
+          try {
+            // ★ 这是「为什么 ack 成功却没换会话」的调查结论字段集合：
+            //   ① docReadable：document.cookie 里是否读得到 userhash（HttpOnly 时为 false）
+            //   ② jar：容器接口读到的**全部 userhash 枚**（domain/path/hit/sameAsWant）
+            //      —— 用来看是不是写到了别的域/路径，或有影子 cookie 抢先
+            //   ③ setCookie 恒 unknown：fetch 读不到 Set-Cookie（forbidden header），
+            //      先标注出来；确实要看得在网络面板看
+            //   ④ verdict：把结论直接算成一句话，不用人肉比对两个指纹
+            let _jar = null;
+            try {
+              if (typeof getJarCookieApi === 'function' && getJarCookieApi()) {
+                // 比较基准：已知目标身份则用目标；未知则退化为切换后的会话值（sameAsWant 仍可读）
+                _jar = xdexDbgJarBrief(await jarGetAllCookies(location.href), _wantRaw || _after);
+              }
+            } catch (e) { _jar = 'err:' + String((e && e.message) || e).slice(0, 30); }
+            const _st = String(text || '');
+            const _hasP = /<p\s+class\s*=\s*["']?success/i.test(_st);
+            xdexCookieLog('switchTo:RESP', {
+              id: cookie.id,
+              name: abbreviateName(cookie.name || ''),
+              ackOk: res.ok !== false,
+              msg: res.message ? String(res.message).slice(0, 60) : null,
+              bodyLen: _st.length,
+              successPage: _hasP,
+              sessionBefore: xdexCookieFp(_before),
+              sessionAfter: xdexCookieFp(_after),
+              changed: !xdexUserhashEquivalent(_before, _after),
+              sessionUhCount: countUserhashCookies(),
+              docReadable: _before !== null,
+              wantKnown: !!_wantRaw,
+              wantFp: xdexCookieFp(_wantRaw || null),
+              afterMatchesWant: _wantRaw ? xdexUserhashEquivalent(_after, _wantRaw) : null,
+              jar: _jar,
+              setCookie: 'unknown(fetch-forbidden)',
+              verdict: (function () {
+                if (res.ok === false) return 'server-rejected:' + String(res.message || '');
+                if (xdexUserhashEquivalent(_after, _before)) {
+                  if (_wantRaw && xdexUserhashEquivalent(_after, _wantRaw)) return 'ok-already-want';
+                  return _before === null ? 'ack-ok-but-doc-unreadable(可能HttpOnly)' : 'ack-ok-but-session-unchanged';
+                }
+                return 'ok-changed';
+              })()
+            });
+            if (_wantRaw) xdexLogUserhashCompat('switchTo:RESP', _after, _wantRaw, { id: cookie.id });
+          } catch (e) {}
           if (res.ok === false) {
             xdexDbg('switchTo:RESP-ERROR', { id: cookie.id, msg: res.message });
             reject(new Error(res.message || '饼干切换失败'));
@@ -9740,7 +10199,34 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
           }
           resolve(text);
         })
-        .fail((xhr) => {
+        .fail(async (xhr) => {
+          try {
+            try {
+              if (!_wantRaw) {
+                const _w = await _wantPromise;
+                if (_w) _wantRaw = String(_w);
+              }
+            } catch (e) {}
+            let _jar2 = null;
+            try {
+              if (typeof getJarCookieApi === 'function' && getJarCookieApi()) {
+                _jar2 = xdexDbgJarBrief(await jarGetAllCookies(location.href), _wantRaw || _before);
+              }
+            } catch (e) { _jar2 = 'err'; }
+            xdexCookieLog('switchTo:RESP', {
+              id: cookie.id,
+              name: abbreviateName(cookie.name || ''),
+              ackOk: false,
+              httpFail: true,
+              status: (xhr && xhr.status) || 0,
+              sessionBefore: xdexCookieFp(_before),
+              sessionAfter: xdexCookieFp(readRawUserhashFromCookie()),
+              wantKnown: !!_wantRaw,
+              wantFp: xdexCookieFp(_wantRaw || null),
+              jar: _jar2,
+              verdict: 'http-fail:' + ((xhr && xhr.status) || 0)
+            });
+          } catch (e) {}
           xdexDbg('switchTo:HTTP-FAIL', { id: cookie.id, status: xhr && xhr.status });
           reject(new Error('切换请求失败（HTTP ' + ((xhr && xhr.status) || '?') + '）'));
         });
@@ -9765,6 +10251,8 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
         updateDropdownUI(getCookiesList());
         removeDateString();
         updatePreviewCookieId();
+        // ★ 切换后：UI 已刷新、now-cookie 已写 —— 此时再拍一次对比快照
+        _logSwitchState('after', { ok: true });
         // 已切回站点饼干：清掉对齐标记，让后续 restore() 恢复正常还原语义
         try { if (typeof clearSessionAlignedMark === 'function') clearSessionAlignedMark(); } catch (e) {}
         // 切换成功后，将焦点移回到 textarea（兜底：即时恢复可能被后续 UI 更新打断）
@@ -9781,10 +10269,17 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
       if (!silent) {
         toast(reason ? ('切换失败：' + reason) : '切换失败，请重试', 0, { type: 'error' });
       }
+      _logSwitchState('after', { ok: false, reason: reason || null });
       xdexDbg('switchTo:FAIL', { id: cookie.id, name: abbreviateName(cookie.name || ''), reason });
       onFail && onFail();
     };
-    Promise.resolve(runSwitch).then(onSwitchOk, onSwitchFail);
+      // ★ 必须 **返回** 这个 Promise：ensureSiteCookieSessionOnLoad（P0 载入对齐）会
+      //   `Promise.resolve(switch_cookie(...)).then(读回 cookie 校验)`。
+      //   旧实现漏了 return → P0 实际在等 undefined，微任务里立刻继续 →
+      //   校验必然读到**切换前**的旧 cookie → align:AFTER.ok 恒为 false、
+      //   熔断计数虚增，而真正的 switchTo 还在后台跑（日志里 switch-site 写入比
+      //   align:AFTER 晚 1 秒多，就是这个原因）。
+      return Promise.resolve(runSwitch).then(onSwitchOk, onSwitchFail);
   }
   function autoApplyFirstCookieIfNeeded(list, opts = {}) {
       const ids = Object.keys(list || {});
@@ -11052,13 +11547,126 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
       if (imgBox) imgBox.classList.remove('h-active');
     }
   }
+  // === 富文本图片粘贴兜底：把「复制图像（富文本）」写出的 <img src> 回取成文件附带 ===
+  // 背景：复制 GIF/APNG 时剪贴板只写入 `web image/gif`（Chrome 自定义格式）+ text/html + text/plain，
+  //   paste 事件里 clipboardData.files / items 拿不到文件，原有粘贴上传逻辑捕获不到。
+  // 约束（避免误把普通网页外链图当附件）：
+  //   ① 只在没有真实图像文件时启用；
+  //   ② HTML 必须恰好是一张 <img>，且没有可见文字；
+  //   ③ text/plain 为空或恰好等于该图片 URL（这正是本脚本/扩展复制端写出的固定形态）；
+  //   ④ 只允许 http(s)，取回后必须魔数判定为 image/*（不信响应头）。
+  let __xdexRichPasteToken = 0;
+  const XDEX_RICH_PASTE_MAX_BYTES = 20 * 1024 * 1024;
+  function __xdexRichPasteImageUrl(dt) {
+    let html = '';
+    let plain = '';
+    try { html = String(dt.getData('text/html') || ''); } catch (e) {}
+    try { plain = String(dt.getData('text/plain') || '').trim(); } catch (e) {}
+    if (!html) return '';
+    // 去掉注释后再判断：Chromium 可能补 <meta charset>、<!--StartFragment--> 之类外壳
+    const cleaned = html.replace(/<!--[\s\S]*?-->/g, '').trim();
+    const imgs = cleaned.match(/<img\b[^>]*>/gi) || [];
+    if (imgs.length !== 1) return '';
+    const srcMatch = imgs[0].match(/\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
+    if (!srcMatch) return '';
+    // 复制端写入的是转义过的属性值（& → &amp; 等）：还原后与 text/plain 的原 URL 比较/请求
+    const url = String(srcMatch[1] || srcMatch[2] || srcMatch[3] || '')
+      .replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+      .replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+      .replace(/&amp;/g, '&')
+      .trim();
+    if (!url) return '';
+    // 图片标签之外不得有可见文字（HTML 实体空格忽略）
+    const textOnly = cleaned
+      .replace(/<img\b[^>]*>/gi, '')
+      .replace(/<[^>]*>/g, '')
+      .replace(/&nbsp;/gi, '')
+      .replace(/\s+/g, '');
+    if (textOnly) return '';
+    if (plain && plain !== url) return '';
+    if (!/^https?:\/\//i.test(url)) return '';
+    return url;
+  }
+  function __xdexRichPasteFileName(url, mime) {
+    const EXT_BY_MIME = {
+      'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif', 'image/webp': 'webp',
+      'image/bmp': 'bmp', 'image/avif': 'avif', 'image/svg+xml': 'svg'
+    };
+    const want = EXT_BY_MIME[mime] || (String(mime).split('/')[1] || 'png').replace(/[^a-z0-9]/gi, '') || 'png';
+    let base = '';
+    try { base = decodeURIComponent(new URL(url).pathname.split('/').pop() || ''); } catch (e) {}
+    base = String(base || '').replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 80);
+    if (!base) base = 'pasted-' + Date.now();
+    // 扩展名以魔数为准（服务器可能把 .gif 标成 image/jpeg，或反之）
+    if (!new RegExp('\\.' + want + '$', 'i').test(base)) {
+      base = /\.\w{1,5}$/.test(base) ? base.replace(/\.\w{1,5}$/, '.' + want) : base + '.' + want;
+    }
+    return base;
+  }
+  function __xdexPasteImageInput() {
+    return document.querySelector('.qp-body input[type="file"][name="image"]')
+      || document.querySelector('#h-post-form input[type="file"][name="image"]')
+      || document.querySelector('input[type="file"][name="image"]');
+  }
+  function __xdexAttachPastedFile(file) {
+    const fileInput = __xdexPasteImageInput();
+    if (!fileInput) return false;
+    try {
+      const dt = new DataTransfer();
+      dt.items.add(file);
+      fileInput.files = dt.files;
+    } catch (e) { return false; }
+    if (typeof updatePreviewImageFromFile === 'function') updatePreviewImageFromFile(file);
+    try { fileInput.dispatchEvent(new Event('input', { bubbles: true })); } catch (e) {}
+    try { fileInput.dispatchEvent(new Event('change', { bubbles: true })); } catch (e) {}
+    return true;
+  }
+  async function tryAttachImageFromRichClipboard(e) {
+    if (!e || e.__xdexRichPasteHandled) return false;
+    e.__xdexRichPasteHandled = true;
+    const dt = e.clipboardData || (e.originalEvent && e.originalEvent.clipboardData);
+    if (!dt) return false;
+    const url = __xdexRichPasteImageUrl(dt);
+    if (!url) return false;
+    // 当前页面没有上传输入（例如只是浏览串）时空取一张图没有意义
+    if (!__xdexPasteImageInput()) return false;
+    // 文件会被作为附件上传：阻止浏览器默认粘贴，否则正文里会多出一行图片 URL
+    // （qcclip 等剪贴板软件会同时提供 text/html + text/plain）。
+    try { e.preventDefault(); } catch (e0) {}
+    const token = ++__xdexRichPasteToken;
+    let blob = null;
+    try {
+      blob = await gmRequestBlob(url);
+    } catch (err) {
+      try { blob = await fetchImageBlobByBrowser(url); } catch (err2) { return false; }
+    }
+    // 后一次粘贴胜出：避免两次识别竞态把旧图写进文件框
+    if (token !== __xdexRichPasteToken) return false;
+    if (!blob || !blob.size) return false;
+    if (blob.size > XDEX_RICH_PASTE_MAX_BYTES) {
+      try { if (typeof toast === 'function') toast('粘贴的图片超过 20MB，未自动附带'); } catch (e1) {}
+      return false;
+    }
+    let mime = '';
+    try { mime = await detectImageMimeTypeFromMagic(blob); } catch (e2) {}
+    if (!mime) {
+      const declared = String(blob.type || '').split(';')[0].trim().toLowerCase();
+      if (/^image\//.test(declared)) mime = declared;
+    }
+    if (!mime) return false;
+    let file;
+    try {
+      file = new File([blob], __xdexRichPasteFileName(url, mime), { type: mime, lastModified: Date.now() });
+    } catch (e3) { return false; }
+    return __xdexAttachPastedFile(file);
+  }
   // === 全局：绑定粘贴图片预览（幂等），供 enhanceIsland 与 REPLY 浮窗 open() 共用 ===
   function bindPasteImagePreviewOnce() {
     if (bindPasteImagePreviewOnce.__bound) return;
     bindPasteImagePreviewOnce.__bound = true;
     document.addEventListener('paste', function (e) {
-      const items = (e.clipboardData || e.originalEvent?.clipboardData)?.items || [];
-      if (!items.length) return;
+      const dt = e.clipboardData || e.originalEvent?.clipboardData;
+      const items = (dt && dt.items) || [];
       let file = null;
       for (const it of items) {
         if (it.kind === 'file') {
@@ -11069,12 +11677,19 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
           }
         }
       }
-      if (!file) return;
+      if (!file) {
+        // 富文本复制（web image/gif 等自定义格式）在 paste 事件里没有文件：走 HTML→URL→原图回取
+        tryAttachImageFromRichClipboard(e);
+        return;
+      }
       // 优先取浮窗内的 file input，否则取原表单的
       const fileInput = document.querySelector('.qp-body input[type="file"][name="image"]')
         || document.querySelector('#h-post-form input[type="file"][name="image"]')
         || document.querySelector('input[type="file"][name="image"]');
       if (fileInput) {
+        // 剪贴板软件（qcclip 等）常把同一张图同时写成「文件 + 本地路径/链接文本」。
+        // 文件已经写进上传框，若还让浏览器默认粘贴，正文里会多出一行路径或 URL。
+        try { e.preventDefault(); } catch (_) {}
         try {
           const dt = new DataTransfer();
           dt.items.add(file);
@@ -11184,6 +11799,11 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
       });
     }
     let changed = false;
+    // 文档里已有标题页码栏时不再克隆：本函数只在 root 作用域内找 titlePag，
+    // 无缝翻页插入的分页条不含标题邻近关系，直接克隆会多出一条显示旧页页码的标题栏。
+    try {
+      if (document.querySelector('ul.uk-pagination[data-xdex-title-clone="1"]')) return false;
+    } catch (e) {}
     pags.forEach(pag => {
       if (!pag.isConnected) return;
       try { if (typeof rebuildPaginationPages === 'function') rebuildPaginationPages(pag); } catch (e) {}
@@ -12479,6 +13099,16 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
     let reachedLastPageAt = -1;
     let lastFinalToastTs = 0;
     let lastLoadedPage = 1;
+    // 向上无缝翻页（仅串内页）：firstLoadedPage = 已加载的最小页码；哨兵绑在回复流顶部
+    let firstLoadedPage = 1;
+    let loadingPrev = false;
+    let lastPrevCheckAt = 0;
+    let topSentinel = null;
+    let topObserver = null;
+    let upwardNativeBarPlaced = false;
+    let upwardTopAnchor = null;
+    const TOP_SENTINEL_ID = 'hld_auto_page_sentinel_top';
+    const UPWARD_BTN_ID = 'hld_upward_page_btn';
     let observer = null;
     let observerFrozen = false;
     let hasUserInteracted = false;
@@ -12517,6 +13147,7 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
       // let lastLoadedPage = originInfo.page || 1;
       lastLoadedPage = originInfo.page || 1;
       loadedPages.add(lastLoadedPage);
+      firstLoadedPage = lastLoadedPage;
       const SENTINEL_ID = 'hld_auto_page_sentinel';
       let sentinel = document.getElementById(SENTINEL_ID);
       // let observer = null;           // 新增：让 observer 可被其他函数控制
@@ -12650,7 +13281,7 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
         if (!root) return null;
         const replies = root.querySelectorAll('.h-threads-item-replies');
         if (!replies || replies.length === 0) return null;
-        return { root, lastReplies: replies[replies.length - 1] };
+        return { root, firstReplies: replies[0], lastReplies: replies[replies.length - 1] };
       }
       // 哨兵节点创建：串页/版块页共用，避免两处复制样式
       function ensureSentinelNode() {
@@ -13034,7 +13665,16 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
             // 输入中：不接管局部刷新（避免打断输入），但热载语义必须保留
             if (isEditable) { reloadForQwqnt(); return; }
             // 仅串内末页接管；浮窗打开也算（按钮此时被隐藏，故必须独立判定末页）
-            if (!isSeamlessThreadLastPage()) { reloadForQwqnt(); return; }
+            // 地址栏页必须等于末页才接管：向上加载后地址栏停在更小的页，
+            // 此时应整页重载该页，否则会刷新末页而地址栏不变。
+            const urlPageForF5 = (() => {
+              try { return (typeof PageType !== 'undefined' && PageType.getPageNum) ? PageType.getPageNum() : null; }
+              catch (err) { return null; }
+            })();
+            const domLastForF5 = (typeof getDomLastPageNum === 'function') ? getDomLastPageNum() : null;
+            // 仅在能确认“地址栏页落后于末页”时放弃接管；无法判定时维持原有末页接管
+            const urlBehindLastPage = !!(urlPageForF5 && domLastForF5 && Number(urlPageForF5) < Number(domLastForF5));
+            if (!isSeamlessThreadLastPage() || urlBehindLastPage) { reloadForQwqnt(); return; }
             const btn = document.getElementById('seamless-refresh-btn');
             if (!btn) { reloadForQwqnt(); return; }
             const style = window.getComputedStyle(btn);
@@ -13244,6 +13884,8 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
           }
           loadedPages.add(nextPageNum);
           lastLoadedPage = nextPageNum;
+          // 向上功能启用时页首栏保持隐藏，关闭时镜像为内容流最上方那页
+          if (cfg.enableUpwardSeamlessPaging) hideUpwardTitlePagination(); else syncMirroredTitleBar();
           try { history.pushState(null, '', nextUrl); } catch (e) {}
           recordThreadHistoryProgress({ url: nextUrl, page: nextPageNum, reason: 'seamless-page', touchVisitedAt: true });
           refreshEnhanceIslandAutoTitle();
@@ -13271,6 +13913,253 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
           const finished = typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now();
           startupPerfDebug.record('seamless.loadNext.total', finished - loadNextStarted, { lastLoadedPage, loading, done });
           startupPerfDebug.mark('seamless.loadNext.end', { lastLoadedPage, loading, done });
+        }
+      }
+      // ========== 向上无缝翻页（仅串内页） ==========
+      // 顶部哨兵绑定“回复流顶部”（第一个回复区之前），而不是文档顶部：
+      // 串首高度不定，且必须保持 OP 在最前，所以插入点固定在 OP 之后。
+      function hideUpwardTitlePagination() {
+        try {
+          document.querySelectorAll('ul.uk-pagination[data-xdex-title-clone="1"]').forEach(el => {
+            if (el.style.display !== 'none') el.style.display = 'none';
+          });
+        } catch (e) {}
+      }
+      // 关闭向上翻页时恢复页首页码栏，避免开关关闭后仍缺一条栏
+      function showUpwardTitlePagination() {
+        try {
+          document.querySelectorAll('ul.uk-pagination[data-xdex-title-clone="1"]').forEach(el => {
+            if (el.style.display === 'none') el.style.display = '';
+          });
+        } catch (e) {}
+      }
+      // 页首页码栏镜像：把内容流最上方那条页码栏搬到页首页码栏，保证页号与地址栏一致
+      function syncMirroredTitleBar() {
+        try {
+          const titleBar = document.querySelector('ul.uk-pagination[data-xdex-title-clone="1"]');
+          if (!titleBar) return;
+          const bars = Array.prototype.slice.call(document.querySelectorAll('ul.uk-pagination[data-xdex-upward]'));
+          if (!bars.length) return;
+          let topBar = bars[0];
+          for (let i = 1; i < bars.length; i++) {
+            if (topBar.compareDocumentPosition(bars[i]) & Node.DOCUMENT_POSITION_FOLLOWING) topBar = bars[i];
+          }
+          titleBar.innerHTML = topBar.innerHTML;
+          titleBar.setAttribute('data-xdex-upward-mirror', '1');
+          const lastPageAttr = topBar.getAttribute('data-last-page');
+          if (lastPageAttr) titleBar.setAttribute('data-last-page', lastPageAttr);
+          if (topBar.parentNode) topBar.parentNode.removeChild(topBar);
+          titleBar.style.display = '';
+        } catch (e) {}
+      }
+      function ensureUpwardClearStyle() {
+        if (document.getElementById('xdex-upward-clear-style')) return;
+        const st = document.createElement('style');
+        st.id = 'xdex-upward-clear-style';
+        // 串首图像为浮动元素时可能溢出串首容器，插入的按钮/页码栏/回复需清除浮动，
+        // 否则会与图像并排或被图像覆盖
+        st.textContent = '#hld_upward_page_btn,#' + TOP_SENTINEL_ID + ',.h-threads-list [data-xdex-upward]{clear:both}';
+        (document.head || document.documentElement).appendChild(st);
+      }
+      function ensureTopSentinelNode() {
+        if (!topSentinel) {
+          topSentinel = document.createElement('div');
+          topSentinel.id = TOP_SENTINEL_ID;
+          topSentinel.style.height = '1px';
+          topSentinel.style.width = '100%';
+          topSentinel.style.pointerEvents = 'none';
+        }
+        return topSentinel;
+      }
+      function getUpwardTopAnchor() {
+        if (upwardTopAnchor && upwardTopAnchor.isConnected) return upwardTopAnchor;
+        const containers = getRootRepliesContainer();
+        upwardTopAnchor = (containers && containers.firstReplies) || null;
+        return upwardTopAnchor;
+      }
+      function ensureTopSentinelPlaced() {
+        ensureUpwardClearStyle();
+        ensureTopSentinelNode();
+        const anchor = getUpwardTopAnchor();
+        if (!anchor) return;
+        if (anchor.previousSibling !== topSentinel && anchor.previousElementSibling !== topSentinel) {
+          anchor.parentNode.insertBefore(topSentinel, anchor);
+        }
+      }
+      function computePrevUrl() {
+        if (firstLoadedPage <= 1) return null;
+        const tid = originInfo.threadId || document.querySelector('[data-threads-id]')?.getAttribute('data-threads-id');
+        if (!tid) return null;
+        return buildThreadPageUrl(tid, firstLoadedPage - 1);
+      }
+      function getUpwardButton() {
+        return document.getElementById(UPWARD_BTN_ID);
+      }
+      function updateUpwardButton() {
+        const btn = getUpwardButton();
+        if (!btn) return;
+        if (firstLoadedPage <= 1) { btn.style.display = 'none'; return; }
+        btn.style.display = 'block';
+        if (!loadingPrev) {
+          btn.textContent = '加载上一页（第 ' + (firstLoadedPage - 1) + ' 页）';
+          btn.setAttribute('data-state', 'idle');
+        }
+      }
+      function placeUpwardButton() {
+        if (!cfg.enableUpwardSeamlessPaging) return;
+        if (getUpwardButton()) { updateUpwardButton(); return; }
+        const btn = createSeamlessLoadMoreButton(() => { loadPrev({ byUser: true }); }, {
+          id: UPWARD_BTN_ID,
+          direction: 'prev',
+          label: '加载上一页'
+        });
+        const anchor = getUpwardTopAnchor();
+        if (!anchor) return;
+        ensureTopSentinelPlaced();
+        anchor.parentNode.insertBefore(btn, anchor);
+        updateUpwardButton();
+      }
+      async function loadPrev(options) {
+        ensureUpwardClearStyle();
+        const opts = options || {};
+        if (!isThreadPage) return;
+        if (!cfg.enableUpwardSeamlessPaging) return;
+        if (loadingPrev) return;
+        const now = Date.now();
+        if (now - lastPrevCheckAt < 800) return;
+        lastPrevCheckAt = now;
+        if (firstLoadedPage <= 1) {
+          if (opts.byUser) toast('已经是第一页了', 900);
+          updateUpwardButton();
+          return;
+        }
+        const prevPageNum = firstLoadedPage - 1;
+        if (loadedPages.has(prevPageNum)) return;
+        const prevUrl = computePrevUrl();
+        if (!prevUrl) return;
+        loadingPrev = true;
+        const btn = getUpwardButton();
+        if (btn) {
+          btn.textContent = '正在加载第 ' + prevPageNum + ' 页……';
+          btn.setAttribute('data-state', 'loading');
+        }
+        try {
+          const res = await fetch(prevUrl, { credentials: 'same-origin' });
+          if (!res.ok) {
+            if (btn) { btn.textContent = '加载失败，点击重试'; btn.setAttribute('data-state', 'error'); }
+            return;
+          }
+          const html = await res.text();
+          const { replies, pagination } = extractFromHTML(html);
+          if (!replies) {
+            if (btn) { btn.textContent = '加载失败，点击重试'; btn.setAttribute('data-state', 'error'); }
+            return;
+          }
+          let pagClone = pagination ? pagination.cloneNode(true) : null;
+          if (!pagClone) {
+            pagClone = document.createElement('ul');
+            pagClone.className = 'uk-pagination uk-pagination-left h-pagination';
+          }
+          pagClone.setAttribute('hld-auto-page', 'ok');
+          removeIdsFromNode(pagClone);
+          const lastPageNum = parseLastPageFromPagination(pagClone);
+          if (lastPageNum) pagClone.setAttribute('data-last-page', String(lastPageNum));
+          pagClone.setAttribute('data-cloned-page', String(prevPageNum));
+          if (typeof rebuildPaginationPages === 'function') rebuildPaginationPages(pagClone);
+          if (typeof processPagination === 'function') processPagination(pagClone);
+          const repliesClone = replies.cloneNode(true);
+          repliesClone.setAttribute('data-cloned-page', String(prevPageNum));
+          removeIdsFromNode(repliesClone);
+          try { if (typeof preprocessPageEnhancementsBeforeInsert === 'function') preprocessPageEnhancementsBeforeInsert(repliesClone, cfg); } catch (e) {}
+          const containers = getRootRepliesContainer();
+          if (!containers || !containers.firstReplies) return;
+          // 原生页的回复区没有页标记，补上当前页，供图集等按页归组
+          if (containers.firstReplies && !containers.firstReplies.hasAttribute('data-cloned-page')) {
+            containers.firstReplies.setAttribute('data-cloned-page', String(firstLoadedPage));
+          }
+          const anchor = getUpwardTopAnchor();
+          if (!anchor) return;
+          // 原生页没有“自己上方的页码栏”（站点只有页首页码栏与底部页码栏），
+          // 首次向上加载时补一条，保证每个页交界处都有页码栏
+          let nativeBar = null;
+          if (!upwardNativeBarPlaced) {
+            const bottomPag = getSeamlessBottomPagination();
+            if (bottomPag) {
+              nativeBar = bottomPag.cloneNode(true);
+              removeIdsFromNode(nativeBar);
+              nativeBar.removeAttribute('data-xdex-title-clone');
+              nativeBar.setAttribute('hld-auto-page', 'ok');
+              nativeBar.setAttribute('data-cloned-page', String(firstLoadedPage));
+              const nativeLast = parseLastPageFromPagination(nativeBar);
+              if (nativeLast) nativeBar.setAttribute('data-last-page', String(nativeLast));
+              if (typeof rebuildPaginationPages === 'function') rebuildPaginationPages(nativeBar);
+              if (typeof processPagination === 'function') processPagination(nativeBar);
+              upwardNativeBarPlaced = true;
+            }
+          }
+          // 补偿基准：插入前沿用的第一条回复。增强流程可能重建容器，因此记录回复号，
+          // 每次按回复号重新查找节点，保证补偿基准始终有效。
+          const trackIdEl = (containers && containers.firstReplies)
+            ? containers.firstReplies.querySelector('[data-threads-id]')
+            : null;
+          const trackId = trackIdEl ? trackIdEl.getAttribute('data-threads-id') : '';
+          const trackEl = trackIdEl || anchor;
+          const fallbackOffset = trackEl.getBoundingClientRect().top;
+          // 插入顺序：页码栏(上一页) → 回复区(上一页) → 页码栏(原生页) → 原生回复区
+          if (nativeBar) { nativeBar.setAttribute('data-xdex-upward', '1'); anchor.parentNode.insertBefore(nativeBar, anchor); }
+          repliesClone.setAttribute('data-xdex-upward', '1');
+          anchor.parentNode.insertBefore(repliesClone, nativeBar || anchor);
+          pagClone.setAttribute('data-xdex-upward', '1');
+          (nativeBar || anchor).parentNode.insertBefore(pagClone, repliesClone);
+          upwardTopAnchor = pagClone;
+          reinitForNewContent(repliesClone);
+          applyPageEnhancements(repliesClone, cfg);
+          loadedPages.add(prevPageNum);
+          firstLoadedPage = prevPageNum;
+          hideUpwardTitlePagination();
+          // 地址栏与浏览历史跟随“最上已加载页”：用 replaceState 不堆叠历史条目，
+          // 刷新(F5)时浏览器直接按地址栏重载该页，与页面内容一致。
+          try { history.replaceState(null, '', prevUrl); } catch (e) {}
+          recordThreadHistoryProgress({ url: prevUrl, page: prevPageNum, reason: 'seamless-page-up', allowPageBack: true });
+          refreshEnhanceIslandAutoTitle();
+          ensureTopSentinelPlaced();
+          updateUpwardButton();
+          // 视口保持：插入后同步补偿一次，把“插入前正在阅读的回复”放回原视口位置。
+          // 之后的图片撑高交给浏览器原生滚动锚定处理，避免多次补偿与用户滚动互相拉扯。
+          const applyAnchor = () => {
+            const cur = (trackId && document.querySelector('[data-threads-id="' + trackId + '"]')) || null;
+            if (!cur) return;
+            const target = Math.round(window.scrollY + cur.getBoundingClientRect().top - fallbackOffset);
+            if (Math.abs(target - window.scrollY) < 1) return;
+            try { window.scrollTo(0, target); } catch (e) {}
+          };
+          applyAnchor();
+          // 图片与增强带来的后续高度变化：短暂复查；用户一旦自行滚动即停止复查
+          let prevUserScrolled = false;
+          const stopPrevAnchor = () => { prevUserScrolled = true; };
+          const prevStopEvents = ['wheel', 'touchstart', 'keydown'];
+          prevStopEvents.forEach(t => { try { window.addEventListener(t, stopPrevAnchor, { passive: true }); } catch (e) {} });
+          const recheckPrevAnchor = () => { if (prevUserScrolled) return; applyAnchor(); };
+          let prevAnchorObserver = null;
+          try {
+            if (typeof ResizeObserver === 'function') {
+              prevAnchorObserver = new ResizeObserver(() => recheckPrevAnchor());
+              prevAnchorObserver.observe(repliesClone);
+            }
+          } catch (e) { prevAnchorObserver = null; }
+          [80, 300, 900].forEach(ms => setTimeout(recheckPrevAnchor, ms));
+          setTimeout(() => {
+            recheckPrevAnchor();
+            if (prevAnchorObserver) { try { prevAnchorObserver.disconnect(); } catch (e) {} }
+            prevStopEvents.forEach(t => { try { window.removeEventListener(t, stopPrevAnchor); } catch (e) {} });
+          }, 1800);
+          if (opts.byUser) toast('已加载第 ' + prevPageNum + ' 页', 900);
+          else showRefreshStatus('已加载第 ' + prevPageNum + ' 页', 900);
+        } catch (e) {
+          if (btn) { btn.textContent = '加载失败，点击重试'; btn.setAttribute('data-state', 'error'); }
+        } finally {
+          loadingPrev = false;
+          updateUpwardButton();
         }
       }
       async function loadNextBoard() {
@@ -13458,15 +14347,19 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
       function initObserver() { bindSeamlessAutoLoad('thread'); }
       function initObserverBoard() { bindSeamlessAutoLoad('board'); }
       // Phase3-1：串内/版块手动按钮样式去重
-      function createSeamlessLoadMoreButton(onClick) {
+      function createSeamlessLoadMoreButton(onClick, options) {
+        const opts = options || {};
         const btn = document.createElement('div');
         btn.className = 'xdex-placeholder';
-        btn.textContent = '加载下一页';
+        btn.textContent = opts.label || '加载下一页';
+        if (opts.id) btn.id = opts.id;
+        if (opts.direction) btn.setAttribute('data-direction', opts.direction);
+        // 半透明中性色：浅色/深色主题下都可读，不写死浅底
         btn.style.cssText = `
           padding: 6px 10px;
-          background: rgb(250, 250, 250);
-          color: rgb(136, 136, 136);
-          border: 1px dashed rgb(187, 187, 187);
+          background: rgba(127, 127, 127, 0.10);
+          color: rgba(127, 127, 127, 0.95);
+          border: 1px dashed rgba(127, 127, 127, 0.45);
           margin: 10px auto;
           cursor: pointer;
           width: 100%;
@@ -13512,6 +14405,11 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
           bindSeamlessManualLoad(seamlessMode);
         }
       }
+      // 向上无缝翻页：仅串内页，独立开关；仅手动按钮触发，无自动加载
+      if (isThreadPage && cfg.enableUpwardSeamlessPaging) {
+        ensureTopSentinelPlaced();
+        placeUpwardButton();
+      }
       // 调试：检查 loadNext 是否存在（默认静默；开 xdexSeamlessDebug 才输出）
       seamlessDebugLog('=== 定义 window.SeamlessPaging 前的检查 ===');
       seamlessDebugLog('loadNext 类型:', typeof loadNext);
@@ -13520,6 +14418,32 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
       seamlessDebugLog('loadNextFunc 类型:', typeof loadNextFunc);
       // 为拦截中间页发送成功分支提供无缝翻页调用
       window.SeamlessPaging = {
+        // 向上翻页开关即时生效：本页立即出现/移除按钮与顶部哨兵，无需刷新
+        setUpwardEnabled: function (on) {
+          try {
+            cfg.enableUpwardSeamlessPaging = !!on;
+            if (!isThreadPage) return;
+            if (on) {
+              ensureTopSentinelPlaced();
+              placeUpwardButton();
+            } else {
+              const btn = getUpwardButton();
+              if (btn && btn.parentNode) btn.parentNode.removeChild(btn);
+              if (topSentinel && topSentinel.parentNode) topSentinel.parentNode.removeChild(topSentinel);
+              topSentinel = null;
+              // 关闭：内容保留，页首页码栏镜像为当前最上页
+              if (document.querySelector('ul.uk-pagination[data-xdex-upward]')) {
+                syncMirroredTitleBar();
+              } else {
+                showUpwardTitlePagination();
+              }
+              try { refreshEnhanceIslandAutoTitle(); } catch (e) {}
+            }
+          } catch (e) {}
+        },
+        loadPrev: function() {
+          return loadPrev({ byUser: true });
+        },
         loadNext: function() {
           seamlessDebugLog('=== window.SeamlessPaging.loadNext 被调用 ===');
           seamlessDebugLog('调用时 loadNext 类型:', typeof loadNext);
@@ -21425,6 +22349,20 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
                 looksNotApplied: /未应用饼干|用户中心应用饼干/.test(msg),
                 looksLoginWall: /并没有权限|已失效|饼干无效|请先登录|未登录/.test(msg)
               });
+              // ★ 持久化到 [xdex-cookie] ring：这是「1/3 饼干无法鉴权 / 发送被拒」唯一的服务器现场，
+              //   原先只 console.log（xdexDbg 不落盘），导出日志拿不到。
+              //   随附发送瞬间的身份快照（send:PRE 存的内存值），用于对照「显式身份 vs 会话身份」。
+              xdexCookieLog('send:FAIL', {
+                serverMsg: msg.slice(0, 120),
+                looksNotApplied: /未应用饼干|用户中心应用饼干/.test(msg),
+                looksLoginWall: /并没有权限|已失效|饼干无效|请先登录|未登录/.test(msg),
+                kind: isCustomCookie(_sc) ? 'custom' : 'site',
+                cookieName: _sc ? abbreviateName(_sc.name || _sc.id || '') : null,
+                isCustomMarkedInvalid: isCustomCookie(_sc) && _sc.name ? isCustomCookieMarkedInvalid(_sc.name) : null,
+                docUH: xdexDbgDocUserhash(),
+                jarUserhash: _jarAfter,
+                pre: lastSendIdentitySnapshot
+              });
             } catch (e) {}
             // 「未应用饼干」不等于饼干失效：有效饼干只要没在所属账号的用户中心应用过，
             // 服务器也会这样回执。因此这里不写死失效标记，只提示用户去账号侧确认；
@@ -21660,6 +22598,17 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
         .catch((err) => {
           console.error('[interceptReplyForm] fetch error:', err);
           clearSubmitPreflightStatus();
+          // 发送请求本身异常（超时/断网/切换失败抛错）同样是"没发出去"或"结果未知"的现场，
+          // 与 send:FAIL（服务器回执）互补：这里落盘错误类型 + 发送前身份快照。
+          try {
+            xdexCookieLog('send:ERROR', {
+              name: (err && err.name) || null,
+              message: String((err && err.message) || err || '').slice(0, 140),
+              abort: !!(err && err.name === 'AbortError'),
+              network: isSubmitNetworkError(err),
+              pre: lastSendIdentitySnapshot
+            });
+          } catch (e) {}
           if (err && err.name === 'AbortError') {
             form.__submitUnknown = true;
             toast('提交超时：结果未知，请刷新页面确认是否已发出，避免重复提交。', 0, { type: 'error', key: 'send-error' });
@@ -23017,6 +23966,21 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
           };
           saveKaomojiStats(stats);
         }
+        // 新增自定义颜文字 → 视作已使用一次：
+        //   lastUsed 取添加时间，使「最近」排序直接把新项排到首位；
+        //   key 用点击记录同款主 key（sk:custom:<id>），否则后续
+        //   syncKaomojiStatsWithOptions 折叠别名时读不到、排序里表现为未使用。
+        function recordKaomojiAddedUsage(item, at) {
+          if (!item || !item.id) return;
+          const stats = loadKaomojiStats();
+          const key = `sk:custom:${item.id}`;
+          const prev = readKaomojiStatEntry(stats, key);
+          stats[key] = {
+            count: (Number(prev.count) || 0) + 1,
+            lastUsed: Number(at) || Date.now()
+          };
+          saveKaomojiStats(stats);
+        }
         function getSortedKaomojiOptions(select) {
           const mode = getSortMode();
           const all = Array.from(select.options || []);
@@ -23198,11 +24162,12 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
                   background: #e53935;
                   color: #fff;
                 }
+                /* 添加格：半透明中性色而非写死浅色 —— 早期 #fafafa/#f0f0f0 在深色主题下会变成刺眼白块 */
                 .kaomoji-item-add {
-                  color: #888;
+                  color: rgba(127, 127, 127, .95);
                   font-size: 20px;
-                  background: #fafafa;
-                  border: 1px dashed #bbb;
+                  background: rgba(127, 127, 127, .10);
+                  border: 1px dashed rgba(127, 127, 127, .45);
                 }
                 /* 编辑模式三按钮：统一尺寸/圆角/hover 底，状态差异只用颜色与禁用态表达。
                    ⚠ 必须排除 .xdex-boxed-btn：本样式块在 .xdex-boxed-btn 规则**之后**注入
@@ -23275,8 +24240,8 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
                 .kaomoji-undo-btn[data-disabled="1"]:hover,
                 .kaomoji-reset-btn[data-disabled="1"]:hover { background: transparent; color: inherit; }
                 .kaomoji-item-add:hover {
-                  background: #f0f0f0;
-                  color: #555;
+                  background: rgba(127, 127, 127, .20);
+                  color: rgba(127, 127, 127, 1);
                 }
                 /* ---- 回收站面板：格子完全复用 .kaomoji-item，仅标题行不同 ---- */
                 .kaomoji-trash-title { color: #888; font-size: 12px; min-height: 22px; }
@@ -23952,16 +24917,20 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
                     return;
                   }
                   const multi = /\n/.test(value);
-                  data.items.push({
-                    id: 'kc-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6),
+                  const now = Date.now();
+                  const added = {
+                    id: 'kc-' + now.toString(36) + '-' + Math.random().toString(36).slice(2, 6),
                     kind: multi ? 'rich' : 'plain',
                     label,
                     value,
                     wrapLF: multi,   // 含换行即富文本：插入时两侧自动加空行
-                    createdAt: Date.now(),
-                    updatedAt: Date.now()
-                  });
+                    createdAt: now,
+                    updatedAt: now
+                  };
+                  data.items.push(added);
                   saveCustomKaomoji(data);
+                  // 新增即算使用一次：lastUsed=添加时间 → 「最近」排序置顶
+                  try { recordKaomojiAddedUsage(added, now); } catch (e) {}
                   toast('已添加自定义颜文字', 900, { queue: false, key: 'kaomoji-manage' });
                   overlay.remove();
                   renderPanelItems();
@@ -23997,8 +24966,8 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
               panel.appendChild(sortbar);
               const options = getSortedKaomojiOptions(select);
               const hiddenKeys = loadHiddenKaomojiKeys();
-              // 编辑模式：第一格固定为「＋」添加按钮（最醒目位置）
-              if (kaomojiEditMode) {
+              // 「＋」添加格：编辑模式放第一格（最醒目），普通模式放列表末尾（随手可加，不必先进入编辑模式）
+              function createKaomojiAddCell() {
                 const add = document.createElement('div');
                 add.className = 'kaomoji-item kaomoji-item-add';
                 add.textContent = '＋';
@@ -24009,7 +24978,10 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
                   e.stopPropagation();
                   openKaomojiAddDialog();
                 });
-                panel.appendChild(add);
+                return add;
+              }
+              if (kaomojiEditMode) {
+                panel.appendChild(createKaomojiAddCell());
               }
               options.forEach(opt => {
                 // 编辑模式隐藏的项从面板剔除（不删数据，重置后恢复）
@@ -24071,6 +25043,8 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
                 });
                 panel.appendChild(item);
               });
+              // 普通模式：列表末尾保留一个「＋」，点击直接进添加弹窗
+              if (!kaomojiEditMode) panel.appendChild(createKaomojiAddCell());
             }
             renderPanelItems();
             // ---- 富文本颜文字悬浮预览 ----
@@ -24538,6 +25512,7 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
           ];
           const EXTRA_RICH = {
               "҉( ﾟ∀。)": "　　҉\n( ﾟ∀。)",
+              "˗ˋˏ ✺ ˎˊ˗":"˗ˋˏ ✺ ˎˊ˗\n(ﾉ)`ω´(ヾ)",
               "⬭꒰ঌ( ˇωˇ)໒꒱":"　　⬭\n꒰ঌ(　ˇωˇ)໒꒱",
               "齐齐蛤尔": "(`ヮ´ )σ`∀´) ﾟ∀ﾟ)σ",
               "呼伦悲尔": "( ﾉд`ﾟ);´д`) ´_ゝ`)",
@@ -24577,11 +25552,12 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
               "血压↑":"　他妈的／＞__フ\n　　　　| ＝ ^ω^)＝　血压↗↗\n　 　　／`　　 丨",
               "血压0↓":"　算逑喽／＞__フ\n　　　　| ＝ ˇωˇ)＝　血压0↓\n　 　　／`　　 丨",
               "挺好颜":"╯ 　乀\nヘ　 へ\n　′\n　﹀",
+              "超大肥":"　　　　　　　　_,,,,..,,_\n　　　　 ,. -''\"´　 　 ｀ﾞ' '-､\n　 　 ,.\"　　　　　　　　　 ｀ヽ.\n　　/　　　　　　　　　　　 　 ｀、\n　 ,'　　　　　　　 　 　 　 　　　 i.\n　 !　　　　　　｀･ω･　 　　　 　l\n　 ',　　　　　　　　　　　　　　 ,'\n　 丶　　　　　　　　　　　　　/\n　　ヽ　　　　　　　　　　　 ,.'\n　　　 ｀'-､_　　　　　　_,.-'´\n　　　　　　｀ﾞ''ｰ-‐'''\"´",
               "全角空格": "　",
               "零宽空格": "​",
           };
           const ORDERED_RICH = [
-              "҉( ﾟ∀。)","⬭꒰ঌ( ˇωˇ)໒꒱","齐齐蛤尔","呼伦悲尔","愕尔多厮","智利","阴山山脉",
+              "҉( ﾟ∀。)","˗ˋˏ ✺ ˎˊ˗","⬭꒰ঌ( ˇωˇ)໒꒱","齐齐蛤尔","呼伦悲尔","愕尔多厮","智利","阴山山脉",
               "mini阴阳酱","F5欧拉","UK酱","白羊","兔兔",
               "neko","neko2","neko3","催更喵gkd",
               "给你","举高高","举高高2","举糕糕","Happy肥肥Day",
@@ -24589,17 +25565,18 @@ async function sendSubmitRequest(form, fd, controller, timeoutMs) {
               "冰封王座","冰封王座2","冰封王座3",
               "喵喵酱","狗比酱","狼酱","起舞","N98",
               "望po石","望po石2","撞墙","冰箱先生","冰箱先生3D","血压↑","血压0↓","挺好颜",
-              "全角空格","零宽空格",
+              "超大肥","全角空格","零宽空格",
               // 页面中“防剧透/骰子/高级骰子”不动其原位
           ];
           const NEED_LF = new Set([
-              "҉( ﾟ∀。)","⬭꒰ঌ( ˇωˇ)໒꒱","F5欧拉","UK酱","白羊","兔兔",
+              "҉( ﾟ∀。)","˗ˋˏ ✺ ˎˊ˗","⬭꒰ঌ( ˇωˇ)໒꒱","F5欧拉","UK酱","白羊","兔兔",
               "neko","neko2","neko3","催更喵gkd",
               "给你","举高高","举高高2","举糕糕","Happy肥肥Day",
               "大嘘","巴拉巴拉","碣石",
               "冰封王座","冰封王座2","冰封王座3",
               "喵喵酱","狗比酱","狼酱","起舞","N98",
               "望po石","望po石2","撞墙","冰箱先生","冰箱先生3D","血压↑","血压0↓","挺好颜",
+              "超大肥",
           ]);
           // 一次性补齐（选择器就绪且已有至少一个选项时调用）
           function patchSelect(sel) {
@@ -25516,11 +26493,17 @@ function 注册自动保存编辑() {
         if (files.length) {
           const fileInput = document.querySelector('input[type="file"][name="image"]');
           if (fileInput) {
+            // 同预览绑定：剪贴板软件会附带本地路径/链接文本，附件已接管，阻止默认粘贴
+            try { e.preventDefault(); } catch (_) {}
             fileInput.files = files;
             fileInput.dispatchEvent(new Event('input', { bubbles: true }));
             fileInput.dispatchEvent(new Event('change', { bubbles: true }));
           }
+          return;
         }
+        // 富文本复制（GIF/APNG 等）在 paste 事件里没有文件：从 text/html 的 <img src> 回取原图作为附件。
+        // 与预览绑定的 capture 监听共用同一事件标记，重复调用只会有一次真正取图。
+        tryAttachImageFromRichClipboard(e);
       });
     }
     // 子函数：选择了图片后出现“清除图片”按钮；清除后按钮消失，恢复“选择文件”
@@ -25607,8 +26590,20 @@ function 注册自动保存编辑() {
       }
     }
     // 相对时间格式化（与原逻辑等价，目标 span.h-threads-info-createdat）
+    // 时间字符串解析：站点文本形如 2026-12-12(六)14:44:32，部分插入节点没有 title 属性，
+    // 直接 new Date 会得到 NaN，这里去掉括号段后重试，保证无 title 的节点也能格式化。
+    function parseXdexDateTime(str) {
+      if (!str) return null;
+      let date = new Date(str);
+      if (!Number.isNaN(date.getTime())) return date;
+      const stripped = String(str).replace(/\([^)）]*\)/g, ' ').replace(/\s+/g, ' ').trim();
+      if (!stripped || stripped === str) return null;
+      date = new Date(stripped);
+      return Number.isNaN(date.getTime()) ? null : date;
+    }
     function getFriendlyTime(machineReadableTime) {
-      const date = new Date(machineReadableTime);
+      const date = parseXdexDateTime(machineReadableTime);
+      if (!date) return machineReadableTime;
       const now = new Date();
       if (now < date) return machineReadableTime;
       let friendlyDate = machineReadableTime.slice(0, 10);
@@ -25649,8 +26644,8 @@ function 注册自动保存编辑() {
         const target = $(this);
         const timeStr = target.attr('data-xdex-original-time') || target.attr('title') || target.text().trim();
         if (!timeStr) return;
-        const date = new Date(timeStr);
-        if (Number.isNaN(date.getTime())) return;
+        const date = parseXdexDateTime(timeStr);
+        if (!date) return;
         // 写前先比较：相对时间实际一分钟才变一次，无条件写 attr/text 会让每 5s 的全量遍历把整页版面弄脏，
         // 紧接着的 rect 读取就退化成强制同步重排（表现为每 5s 一次可感知微顿）
         if (target.attr('data-xdex-original-time') !== timeStr) target.attr('data-xdex-original-time', timeStr);
@@ -32347,7 +33342,11 @@ function 注册自动保存编辑() {
     record.key = key;
     record.mode = parsed.mode;
     record.threadId = parsed.threadId;
-    record.page = Math.max(Number(record.page) || 1, Number(options.page || parsed.page) || 1);
+    // allowPageBack：向上无缝翻页要如实把“最近查看页”退回到更早的页；
+    // 最远页由 maxVisitedPage 单调维护，不受回翻影响。
+    record.page = options.allowPageBack
+      ? (Number(options.page || parsed.page) || 1)
+      : Math.max(Number(record.page) || 1, Number(options.page || parsed.page) || 1);
     record.url = options.url || parsed.url;
     // record.lastScrollY 已弃用（见 extractThreadHistoryRecord 处说明）
     // record.lastScrollY = Math.max(0, Math.floor(window.scrollY || 0));
@@ -38608,6 +39607,7 @@ function initReplyParamScrollTo() {
     interceptReplyFormAutoCompress: '自动压缩图片',
     enableSeamlessPaging: '无缝翻页',
     enableAutoSeamlessPaging: '自动无缝翻页',
+    enableUpwardSeamlessPaging: '向上无缝翻页',
     enableHDImageAndLayoutFix: '原图加载与布局修复',
     enableLinkBlank: '链接新标签页打开',
     enableAutoUrlLinkify: '网址自动转链接',
@@ -40852,7 +41852,26 @@ function initReplyParamScrollTo() {
       // 当前页到底是不是拒绝页（而不是正常页面但发送被拒）。
       { label: 'startup.batch1.cookiePageType', run: () => {
           try {
-            const bodyText = document.body ? String(document.body.textContent || '') : '';
+            let bodyText = document.body ? String(document.body.textContent || '') : '';
+            try {
+              // 同 notApplied：只取可见文本（排除 script/style 与脚本注入的隐藏弹窗，
+              // 如 #sp_update_log —— 它的 changelog 含「未应用饼干」等词，实测污染过 bodyHead）
+              const _clone = document.body ? document.body.cloneNode(true) : null;
+              if (_clone && _clone.querySelectorAll) {
+                Array.prototype.forEach.call(_clone.querySelectorAll('script, style, noscript, template, #sp_update_log, [hidden]'),
+                  function (n) { try { if (n && n.parentNode) n.parentNode.removeChild(n); } catch (e) {} });
+                Array.prototype.forEach.call(_clone.querySelectorAll('[style]'), function (n) {
+                  try {
+                    const st = String(n.getAttribute('style') || '');
+                    if (/display\s*:\s*none|visibility\s*:\s*hidden/i.test(st)) {
+                      if (n && n.parentNode) n.parentNode.removeChild(n);
+                    }
+                  } catch (e) {}
+                });
+                const _vt = String(_clone.textContent || '');
+                if (_vt) bodyText = _vt;
+              }
+            } catch (e) {}
             xdexCookieLog('page:TYPE', {
               title: String(document.title || '').slice(0, 60),
               isNotAppliedPage: isNotAppliedCookiePage(),

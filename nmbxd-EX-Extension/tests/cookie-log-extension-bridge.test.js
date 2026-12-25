@@ -33,7 +33,7 @@ const COMMANDS = [
   '__xdexCookieLogCount',
   '__xdexCookieLogDisable',
   '__xdexCookieLogEnable',
-  '__xdexCookieLogStatus'
+    '__xdexCookieLogStatus'
 ];
 
 // __dirname 已经是某个构建的 tests/，所以同级构建要从 repo 根解析
